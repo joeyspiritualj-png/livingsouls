@@ -1,0 +1,9 @@
+{
+  "name": "livingsouls",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "resend": "^4.0.0",
+    "pdfkit": "^0.15.0"
+  }
+}

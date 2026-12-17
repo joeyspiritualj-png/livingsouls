@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Living Souls · Food Support NPO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --terracotta: #D95D39;
+      --forest: #2B5B44;
+      --cream: #FAF6F0;
+      --charcoal: #262928;
+      --white: #ffffff;
+      --radius: 14px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; background: var(--cream); color: var(--charcoal); line-height: 1.6; }
+    h1, h2, h3 { font-family: 'Nunito', sans-serif; color: var(--forest); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    header { background: var(--white); padding: 16px 0; box-shadow: 0 2px 12px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 10; }
+    .nav { display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 1.4rem; color: var(--forest); display: flex; align-items: center; gap: 8px; text-decoration: none; }
+    .logo span { background: var(--terracotta); color: white; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 1rem; }
+    .nav a.link { text-decoration: none; color: var(--charcoal); font-weight: 500; margin-left: 20px; }
+    .btn { display: inline-block; padding: 10px 22px; border-radius: 40px; font-weight: 600; text-decoration: none; border: none; cursor: pointer; font-size: 0.95rem; }
+    .btn-primary { background: var(--terracotta); color: white; }
+    .btn-outline { border: 2px solid var(--forest); color: var(--forest); background: transparent; }
+    .hero { padding: 56px 0; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; align-items: center; }
+    .hero h1 { font-size: 2.8rem; line-height: 1.15; margin-bottom: 16px; }
+    .hero h1 em { color: var(--terracotta); font-style: normal; }
+    .hero p { font-size: 1.1rem; color: #4a4f4c; margin-bottom: 24px; }
+    .hero-box { background: var(--forest); color: var(--cream); padding: 40px 28px; border-radius: var(--radius); text-align: center; font-family: 'Nunito', sans-serif; font-size: 1.2rem; font-weight: 600; min-height: 260px; display: grid; place-items: center; }
+    .stats { display: flex; gap: 28px; margin-top: 32px; }
+    .stats b { font-family: 'Nunito', sans-serif; font-size: 1.6rem; color: var(--terracotta); display: block; }
+    .stats small { color: #5a5f5c; font-size: 0.85rem; }
+    section { padding: 48px 0; }
+    .section-title { text-align: center; margin-bottom: 36px; }
+    .section-title h2 { font-size: 2rem; }
+    .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .card { background: white; padding: 24px; border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
+    .card h3 { margin-bottom: 8px; font-size: 1.15rem; }
+    .card p { font-size: 0.95rem; color: #5a5f5c; }
+    .panel { background: white; padding: 32px; border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0,0,0,0.04); max-width: 640px; margin: 0 auto; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; color: var(--forest); margin-bottom: 6px; margin-top: 14px; }
+    input, select { width: 100%; padding: 11px 14px; border: 1.5px solid #ddd8d0; border-radius: 8px; font-family: inherit; font-size: 1rem; background: var(--cream); }
+    input:focus, select:focus { outline: none; border-color: var(--terracotta); background: white; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    footer { background: var(--charcoal); color: #b0b7b4; padding: 36px 0; margin-top: 48px; font-size: 0.9rem; text-align: center; }
+    footer a { color: var(--terracotta); }
+    @media (max-width: 800px) { .hero { grid-template-columns: 1fr; } .hero h1 { font-size: 2.1rem; } .row { grid-template-columns: 1fr; } .nav a.link { display: none; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a href="#" class="logo"><span>✦</span> Living Souls</a>
+    <div>
+      <a class="link" href="#volunteer">Volunteer</a>
+      <a class="link" href="#pledge">Pledge</a>
+      <a class="btn btn-primary" href="#account" style="margin-left:20px;">Sign in</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>Nourishing <em>dignity</em>, one parcel at a time.</h1>
+      <p>We deliver monthly food parcels to families in distress and unhoused people across South African municipalities.</p>
+      <a href="#pledge" class="btn btn-primary">Donate now</a>
+      <a href="#volunteer" class="btn btn-outline" style="margin-left:10px;">Volunteer</a>
+      <div class="stats">
+        <div><b>12,450</b><small>Parcels delivered</small></div>
+        <div><b>340</b><small>Active volunteers</small></div>
+        <div><b>15</b><small>Municipalities</small></div>
+      </div>
+    </div>
+    <div class="hero-box">"A small warm sticker on a brown box feels like a gift, not a handout."</div>
+  </div>
+
+  <!-- Account / Portal mount point (used by app.js) -->
+  <section id="account">
+    <div id="account"></div>
+  </section>
+
+  <section id="volunteer">
+    <div class="section-title">
+      <h2>How we work</h2>
+      <p>From retail collections to street-level distribution — coordinated and transparent.</p>
+    </div>
+    <div class="grid3">
+      <div class="card"><h3>Retail collections</h3><p>Surplus food from Woolworths, Shoprite, and local partners — dry goods, tins, fresh produce.</p></div>
+      <div class="card"><h3>Logistics & transport</h3><p>Volunteer drivers move parcels from storage to distribution sites across municipalities.</p></div>
+      <div class="card"><h3>GPS-tagged distribution</h3><p>Every parcel is logged with site, timestamp, and GPS — full accountability for funders.</p></div>
+    </div>
+  </section>
+
+  <section id="pledge">
+    <div class="section-title">
+      <h2>Make a monthly pledge</h2>
+      <p>We email you and the structure your bank details immediately.</p>
+    </div>
+    <form class="panel" id="pledgeForm">
+      <div class="row">
+        <div><label>Your name</label><input name="donor_name" required></div>
+        <div><label>Email</label><input name="email" type="email" required></div>
+      </div>
+      <div class="row">
+        <div><label>Amount (R)</label><input name="amount" type="number" min="10" required></div>
+        <div><label>Reference</label><input name="reference" placeholder="e.g. Dec parcel"></div>
+      </div>
+      <label>Choose a structure</label>
+      <select name="structure_id" id="structureSelect" required><option value="">Loading...</option></select>
+      <button class="btn btn-primary" style="width:100%;margin-top:20px;">Record my pledge</button>
+      <p id="pledgeMsg" style="margin-top:12px;font-size:0.9rem;text-align:center;"></p>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>© 2026 Living Souls NPO · <a href="mailto:livingsouls@gmail.com">livingsouls@gmail.com</a></p>
+  </div>
+</footer>
+
+<!-- Supabase JS, municipalities, and app.js -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="municipalities.js"></script>
+<script src="app.js"></script>
+
+<script>
+// Wire pledge form -> /api/pledge and populate structure list from Supabase (anon)
+document.addEventListener("DOMContentLoaded", async () => {
+  const sel = document.getElementById("structureSelect");
+  try {
+    // Uses global db created in app.js
+    if (window.db) {
+      const { data } = await window.db.rpc("list_structures");
+      if (data && data.length) {
+        sel.innerHTML = data.map(s => `<option value="${s.id}">${s.name} (${s.municipality})</option>`).join("");
+      } else {
+        sel.innerHTML = `<option value="">No structures registered yet</option>`;
+      }
+    }
+  } catch(e) { sel.innerHTML = `<option value="">Could not load structures</option>`; }
+
+  document.getElementById("pledgeForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const msg = document.getElementById("pledgeMsg");
+    msg.textContent = "Sending...";
+    const body = Object.fromEntries(new FormData(ev.target));
+    const res = await fetch("/api/pledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const out = await res.json();
+    msg.textContent = out.ok ? "Thank you! Check your email for bank details." : ("Error: " + (out.error || "could not send"));
+    if (out.ok) ev.target.reset();
+  });
+});
+</script>
+</body>
+</html>
