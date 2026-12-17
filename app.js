@@ -1,5 +1,5 @@
 // FILL IN from Supabase > Project settings > API (the anon key is safe to publish)
-const URL_ = "", KEY = "";
+const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co", KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4";
 const db = URL_ ? supabase.createClient(URL_, KEY) : null;
 const $ = i => document.getElementById(i), box = $("account");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
