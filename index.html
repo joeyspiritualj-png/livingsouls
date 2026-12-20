@@ -48,13 +48,11 @@
     input, select { width: 100%; padding: 11px 14px; border: 1.5px solid #ddd8d0; border-radius: 8px; font-family: inherit; font-size: 1rem; background: var(--cream); }
     input:focus, select:focus { outline: none; border-color: var(--terracotta); background: white; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    /* Auth tabs */
     .auth-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
     .auth-tab { flex: 1; text-align: center; padding: 10px; border-radius: 10px; background: var(--cream); cursor: pointer; font-weight: 600; color: var(--charcoal); border: 1.5px solid transparent; }
     .auth-tab.active { background: var(--forest); color: white; }
     .auth-pane { display: none; }
     .auth-pane.active { display: block; }
-    .small-link { color: var(--terracotta); cursor: pointer; font-size: 0.9rem; text-decoration: underline; }
     .msg { margin-top: 12px; font-size: 0.9rem; text-align: center; }
     .msg.error { color: #b42318; }
     .msg.ok { color: var(--forest); }
@@ -71,7 +69,7 @@
     <div>
       <a class="link" href="#volunteer">Volunteer</a>
       <a class="link" href="#pledge">Pledge</a>
-      <a class="btn btn-primary" href="#account" style="margin-left:20px;">Sign in / Sign up</a>
+      <a class="btn btn-primary" href="#account-section" style="margin-left:20px;">Sign in / Sign up</a>
     </div>
   </div>
 </header>
@@ -104,11 +102,10 @@
     </div>
   </section>
 
-  <!-- ACCOUNT / AUTH SECTION -->
   <section id="account-section">
     <div class="section-title">
       <h2 id="authTitle">Join Living Souls</h2>
-      <p id="authSub">Sign up to volunteer, or sign in if you already have an account.</p>
+      <p id="authSub">Sign up with your email — we'll send you a secure link to set your password.</p>
     </div>
 
     <div class="panel" id="authPanel">
@@ -118,15 +115,13 @@
         <div class="auth-tab" data-tab="reset">Forgot password</div>
       </div>
 
-      <!-- SIGN UP -->
+      <!-- SIGN UP: Name + Email only, no password -->
       <form id="signupForm" class="auth-pane active">
         <label>Full name</label>
         <input name="name" required placeholder="e.g. Thandi Mokoena">
         <label>Email</label>
         <input name="email" type="email" required placeholder="you@example.com">
-        <label>Password (min 8 characters)</label>
-        <input name="password" type="password" minlength="8" required>
-        <button class="btn btn-primary" style="width:100%;margin-top:20px;">Create account</button>
+        <button class="btn btn-primary" style="width:100%;margin-top:20px;">Send me a sign-up link</button>
         <p class="msg" id="signupMsg"></p>
       </form>
 
@@ -150,7 +145,7 @@
       </form>
     </div>
 
-    <!-- Portal mount (once signed in, app.js writes here) -->
+    <!-- Portal mount -->
     <div id="account" style="display:none;"></div>
   </section>
 
@@ -196,7 +191,7 @@ document.querySelectorAll(".auth-tab").forEach(tab => {
   });
 });
 
-// Wait for app.js to define window.db, then wire forms
+// Wait for app.js db
 function whenDbReady(cb) {
   if (window.db) return cb();
   setTimeout(() => whenDbReady(cb), 200);
@@ -205,21 +200,32 @@ function whenDbReady(cb) {
 whenDbReady(async () => {
   const db = window.db;
 
-  // SIGN UP
+  // Recovery / token link events
+  db.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
+      window.load && window.load();
+    }
+  });
+
+  // SIGN UP — Name + Email only. Sends Supabase token link via email.
   document.getElementById("signupForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, msg = document.getElementById("signupMsg");
-    msg.textContent = "Creating account..."; msg.className = "msg";
-    const { email, password } = Object.fromEntries(new FormData(f));
-    const { data, error } = await db.auth.signUp({ email, password });
-    if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
-    // If email confirmation is ON, user must click link. If OFF, session exists.
-    if (data.session) {
-      msg.textContent = "Account created. Taking you to your profile..."; msg.className = "msg ok";
-      setTimeout(() => { if (window.load) window.load(); }, 800);
-    } else {
-      msg.textContent = "Check your email for a confirmation link, then sign in."; msg.className = "msg ok";
+    msg.textContent = "Sending your sign-up link..."; msg.className = "msg";
+    const { name, email } = Object.fromEntries(new FormData(f));
+    const { error } = await db.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: window.location.origin + "/#account-section",
+        data: { full_name: name, has_password: false }
+      }
+    });
+    if (error) {
+      msg.textContent = error.message; msg.className = "msg error"; return;
     }
+    msg.textContent = "Check your email! Click the secure link to set your password and complete your profile.";
+    msg.className = "msg ok";
+    f.reset();
   });
 
   // SIGN IN
@@ -229,25 +235,29 @@ whenDbReady(async () => {
     msg.textContent = "Signing in..."; msg.className = "msg";
     const { email, password } = Object.fromEntries(new FormData(f));
     const { error } = await db.auth.signInWithPassword({ email, password });
-    if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
+    if (error) {
+      msg.textContent = error.message; msg.className = "msg error"; return;
+    }
     msg.textContent = "Signed in. Loading portal..."; msg.className = "msg ok";
-    setTimeout(() => { if (window.load) window.load(); }, 500);
+    setTimeout(() => window.load && window.load(), 500);
   });
 
-  // RESET
+  // RESET PASSWORD
   document.getElementById("resetForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, msg = document.getElementById("resetMsg");
-    msg.textContent = "Sending link..."; msg.className = "msg";
+    msg.textContent = "Sending reset link..."; msg.className = "msg";
     const { email } = Object.fromEntries(new FormData(f));
     const { error } = await db.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + "/#account"
+      redirectTo: window.location.origin + "/#account-section"
     });
-    if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
+    if (error) {
+      msg.textContent = error.message; msg.className = "msg error"; return;
+    }
     msg.textContent = "Check your email for the reset link."; msg.className = "msg ok";
   });
 
-  // Pledge form
+  // Pledge dropdown
   const sel = document.getElementById("structureSelect");
   try {
     const { data, error } = await db.rpc("list_structures");
@@ -258,9 +268,10 @@ whenDbReady(async () => {
       sel.innerHTML = `<option value="">No structures approved yet</option>`;
     }
   } catch (err) {
-    sel.innerHTML = `<option value="">Could not load structures — ${err.message}</option>`;
+    sel.innerHTML = `<option value="">Could not load structures: ${err.message}</option>`;
   }
 
+  // Pledge submit
   document.getElementById("pledgeForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const msg = document.getElementById("pledgeMsg");
