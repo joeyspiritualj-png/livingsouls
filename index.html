@@ -3,175 +3,285 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Living Souls · Food Support NPO</title>
+  <title>Living Souls · Community Assistance Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { --terracotta:#D95D39; --forest:#2B5B44; --cream:#FAF6F0; --charcoal:#262928; --white:#fff; --radius:14px; }
-    *{margin:0;padding:0;box-sizing:border-box}
-    body{font-family:'Inter',sans-serif;background:var(--cream);color:var(--charcoal);line-height:1.6}
-    h1,h2,h3{font-family:'Nunito',sans-serif;color:var(--forest)}
-    .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-    header{background:var(--white);padding:16px 0;box-shadow:0 2px 12px rgba(0,0,0,.05);position:sticky;top:0;z-index:10}
-    .nav{display:flex;justify-content:space-between;align-items:center}
-    .logo{font-family:'Nunito',sans-serif;font-weight:800;font-size:1.4rem;color:var(--forest);display:flex;align-items:center;gap:8px;text-decoration:none}
-    .logo span{background:var(--terracotta);color:#fff;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:1rem}
-    .nav a.link{text-decoration:none;color:var(--charcoal);font-weight:500;margin-left:20px}
-    .btn{display:inline-block;padding:10px 22px;border-radius:40px;font-weight:600;text-decoration:none;border:none;cursor:pointer;font-size:.95rem}
-    .btn-primary{background:var(--terracotta);color:#fff}
-    .btn-outline{border:2px solid var(--forest);color:var(--forest);background:transparent}
-    .btn-danger{background:#b42318;color:#fff;padding:6px 16px;font-size:.85rem}
-    .hero{padding:56px 0;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
-    .hero h1{font-size:2.8rem;line-height:1.15;margin-bottom:16px}
-    .hero h1 em{color:var(--terracotta);font-style:normal}
-    .hero p{font-size:1.1rem;color:#4a4f4c;margin-bottom:24px}
-    .hero-box{background:var(--forest);color:var(--cream);padding:40px 28px;border-radius:var(--radius);text-align:center;font-family:'Nunito',sans-serif;font-size:1.2rem;font-weight:600;min-height:260px;display:grid;place-items:center}
-    .stats{display:flex;gap:28px;margin-top:32px}
-    .stats b{font-family:'Nunito',sans-serif;font-size:1.6rem;color:var(--terracotta);display:block}
-    .stats small{color:#5a5f5c;font-size:.85rem}
-    section{padding:48px 0}
-    .section-title{text-align:center;margin-bottom:36px}
-    .section-title h2{font-size:2rem}
-    .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
-    .card{background:#fff;padding:24px;border-radius:var(--radius);box-shadow:0 4px 16px rgba(0,0,0,.04)}
-    .card h3{margin-bottom:8px;font-size:1.15rem}
-    .card p{font-size:.95rem;color:#5a5f5c}
-    .panel{background:#fff;padding:32px;border-radius:var(--radius);box-shadow:0 4px 16px rgba(0,0,0,.04);max-width:640px;margin:0 auto}
-    label{display:block;font-weight:600;font-size:.9rem;color:var(--forest);margin-bottom:6px;margin-top:14px}
-    input,select{width:100%;padding:11px 14px;border:1.5px solid #ddd8d0;border-radius:8px;font-family:inherit;font-size:1rem;background:var(--cream)}
-    input:focus,select:focus{outline:none;border-color:var(--terracotta);background:#fff}
-    .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-    .auth-tabs{display:flex;gap:8px;margin-bottom:20px}
-    .auth-tab{flex:1;text-align:center;padding:10px;border-radius:10px;background:var(--cream);cursor:pointer;font-weight:600;color:var(--charcoal);border:1.5px solid transparent}
-    .auth-tab.active{background:var(--forest);color:#fff}
-    .auth-pane{display:none}
-    .auth-pane.active{display:block}
-    .msg{margin-top:12px;font-size:.9rem;text-align:center;min-height:1.4em}
-    .msg.error{color:#b42318}
-    .msg.ok{color:var(--forest)}
-    footer{background:var(--charcoal);color:#b0b7b4;padding:36px 0;margin-top:48px;font-size:.9rem;text-align:center}
-    footer a{color:var(--terracotta)}
-    @media(max-width:800px){.hero{grid-template-columns:1fr}.hero h1{font-size:2.1rem}.row{grid-template-columns:1fr}.nav a.link{display:none}}
+    :root {
+      --terracotta: #D95D39;
+      --forest: #2B5B44;
+      --forest-dark: #1f4231;
+      --cream: #FAF6F0;
+      --charcoal: #262928;
+      --muted: #6b7270;
+      --border: #e6dfd5;
+      --white: #ffffff;
+      --danger: #b42318;
+      --ok: #1f6f4a;
+      --radius: 12px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; background: var(--cream); color: var(--charcoal); line-height: 1.5; }
+    h1, h2, h3, h4 { font-family: 'Nunito', sans-serif; color: var(--forest); }
+    a { color: inherit; text-decoration: none; }
+    .hidden { display: none !important; }
+
+    /* PUBLIC LANDING */
+    .public-header { background: var(--white); padding: 14px 24px; box-shadow: 0 2px 10px rgba(0,0,0,.05); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; }
+    .logo { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 1.35rem; color: var(--forest); display: flex; align-items: center; gap: 8px; }
+    .logo span { background: var(--terracotta); color: #fff; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: .95rem; }
+    .public-nav { display: flex; align-items: center; gap: 20px; }
+    .public-nav a { font-weight: 500; font-size: .95rem; }
+    .public-wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    .hero { padding: 48px 0; display: grid; grid-template-columns: 1.1fr .9fr; gap: 36px; align-items: center; }
+    .hero h1 { font-size: 2.7rem; line-height: 1.12; margin-bottom: 14px; }
+    .hero h1 em { color: var(--terracotta); font-style: normal; }
+    .hero p { font-size: 1.08rem; color: #4a4f4c; margin-bottom: 22px; }
+    .stats { display: flex; gap: 28px; margin-top: 28px; }
+    .stats b { font-family: 'Nunito', sans-serif; font-size: 1.55rem; color: var(--terracotta); display: block; }
+    .stats small { color: var(--muted); font-size: .84rem; }
+    .hero-quote { background: var(--forest); color: var(--cream); padding: 36px 26px; border-radius: var(--radius); text-align: center; font-family: 'Nunito', sans-serif; font-size: 1.15rem; font-weight: 600; min-height: 230px; display: grid; place-items: center; }
+    .public-section { padding: 40px 0; }
+    .public-section h2 { text-align: center; font-size: 1.85rem; margin-bottom: 8px; }
+    .public-section .sub { text-align: center; color: var(--muted); margin-bottom: 28px; }
+    .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+    .pub-card { background: var(--white); padding: 22px; border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0,0,0,.04); }
+    .pub-card h3 { margin-bottom: 6px; font-size: 1.08rem; }
+    .pub-card p { font-size: .92rem; color: var(--muted); }
+
+    /* BUTTONS & FORMS */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 18px; border-radius: 30px; font-weight: 600; font-size: .9rem; border: none; cursor: pointer; font-family: inherit; transition: .15s; }
+    .btn-primary { background: var(--terracotta); color: #fff; }
+    .btn-primary:hover { background: #c24f2d; }
+    .btn-forest { background: var(--forest); color: #fff; }
+    .btn-forest:hover { background: var(--forest-dark); }
+    .btn-outline { border: 1.5px solid var(--forest); color: var(--forest); background: transparent; }
+    .btn-outline:hover { background: var(--forest); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 6px 12px; font-size: .8rem; border-radius: 8px; }
+    .btn-block { width: 100%; }
+
+    /* AUTH PANEL */
+    .auth-wrap { max-width: 520px; margin: 0 auto; background: var(--white); padding: 28px; border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.05); }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+    .auth-tab { flex: 1; text-align: center; padding: 9px; border-radius: 9px; background: var(--cream); cursor: pointer; font-weight: 600; font-size: .9rem; }
+    .auth-tab.active { background: var(--forest); color: #fff; }
+    .auth-pane { display: none; }
+    .auth-pane.active { display: block; }
+    label { display: block; font-weight: 600; font-size: .85rem; color: var(--forest); margin: 12px 0 5px; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1.5px solid #dcd6cc; border-radius: 8px; font-family: inherit; font-size: .95rem; background: var(--cream); }
+    input:focus, select:focus { outline: none; border-color: var(--terracotta); background: #fff; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .msg { margin-top: 10px; font-size: .88rem; text-align: center; min-height: 1.3em; }
+    .msg.error { color: var(--danger); }
+    .msg.ok { color: var(--ok); }
+
+    /* AUTHENTICATED APP SHELL */
+    .app-shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+    .sidebar { background: var(--forest); color: #e9f0ec; display: flex; flex-direction: column; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .sidebar .logo { color: #fff; margin-bottom: 22px; padding: 0 6px; }
+    .side-group { margin-bottom: 18px; }
+    .side-group-title { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: #9ab8a7; padding: 0 10px; margin-bottom: 6px; font-weight: 700; }
+    .side-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: .9rem; font-weight: 500; color: #dce7e1; margin-bottom: 2px; }
+    .side-item:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .side-item.active { background: var(--terracotta); color: #fff; font-weight: 600; }
+    .side-badge { margin-left: auto; background: rgba(255,255,255,.18); padding: 1px 7px; border-radius: 20px; font-size: .72rem; }
+    .side-user { margin-top: auto; padding: 14px 10px 4px; border-top: 1px solid rgba(255,255,255,.14); font-size: .82rem; }
+    .side-user b { display: block; color: #fff; word-break: break-all; }
+    .side-user button { margin-top: 8px; width: 100%; }
+
+    .main-area { display: flex; flex-direction: column; min-width: 0; }
+    .topbar { background: var(--white); padding: 12px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+    .topbar h1 { font-size: 1.25rem; }
+    .topbar-meta { font-size: .85rem; color: var(--muted); }
+    .workspace { padding: 22px 24px 48px; max-width: 1400px; width: 100%; }
+
+    /* DASHBOARD COMPONENTS */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .kpi-card { background: var(--white); border-radius: var(--radius); padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.035); border-left: 4px solid var(--terracotta); }
+    .kpi-card.green { border-left-color: var(--forest); }
+    .kpi-card.red { border-left-color: var(--danger); }
+    .kpi-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-family: 'Nunito', sans-serif; font-size: 1.65rem; font-weight: 800; color: var(--charcoal); margin: 4px 0 2px; }
+    .kpi-sub { font-size: .8rem; color: var(--muted); }
+
+    .dash-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin-bottom: 22px; }
+    .dash-card { background: var(--white); border-radius: var(--radius); padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.035); }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+    .dash-card h3 { font-size: 1rem; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .dash-card h3 small { font-weight: 500; color: var(--muted); font-size: .78rem; }
+
+    .rank-list { list-style: none; }
+    .rank-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0ebe3; font-size: .9rem; }
+    .rank-item:last-child { border-bottom: none; }
+    .rank-num { width: 22px; height: 22px; border-radius: 50%; background: var(--cream); color: var(--forest); font-weight: 700; font-size: .75rem; display: grid; place-items: center; flex-shrink: 0; }
+    .rank-item:nth-child(1) .rank-num { background: var(--terracotta); color: #fff; }
+    .rank-name { flex: 1; font-weight: 500; truncate: ellipsis; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rank-val { font-weight: 700; color: var(--forest); }
+
+    .bar-chart { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 10px; }
+    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+    .bar { width: 100%; max-width: 36px; background: var(--forest); border-radius: 5px 5px 0 0; min-height: 4px; transition: .2s; }
+    .bar.in { background: var(--terracotta); }
+    .bar-label { font-size: .72rem; color: var(--muted); margin-top: 5px; }
+
+    .data-table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    th { text-align: left; padding: 9px 10px; background: var(--cream); color: var(--forest); font-weight: 700; font-size: .76rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+    td { padding: 10px; border-bottom: 1px solid #eee8df; vertical-align: top; }
+    tr:hover td { background: #fcfaf7; }
+
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: .74rem; font-weight: 600; }
+    .pill-approved { background: #e1f3ea; color: #16653c; }
+    .pill-pending { background: #fdf1dc; color: #8a5a00; }
+    .pill-declined { background: #fde8e6; color: #9e2218; }
+    .pill-diverted { background: #e8eefc; color: #264b9e; }
+
+    .action-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    details.divert-box { margin-top: 6px; font-size: .82rem; }
+    details.divert-box summary { cursor: pointer; color: var(--forest); font-weight: 600; }
+    .divert-fields { margin-top: 6px; padding: 8px; background: var(--cream); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+
+    @media (max-width: 960px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { height: auto; position: relative; }
+      .span-4, .span-6, .span-8 { grid-column: span 12; }
+      .hero { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
 
-<header>
-  <div class="wrap nav">
-    <a href="#" class="logo"><span>✦</span> Living Souls</a>
-    <div id="navRight">
-      <a class="link" href="#volunteer">Volunteer</a>
-      <a class="link" href="#pledge">Pledge</a>
-      <a class="btn btn-primary" id="navAuthBtn" href="#account-section" style="margin-left:20px;">Sign in / Sign up</a>
+<!-- ================= PUBLIC LANDING ================= -->
+<div id="publicView">
+  <header class="public-header">
+    <div class="logo"><span>✦</span> Living Souls</div>
+    <div class="public-nav">
+      <a href="#how">How we work</a>
+      <a href="#pledge">Pledge</a>
+      <a class="btn btn-primary" href="#account-section">Sign in / Sign up</a>
     </div>
-  </div>
-</header>
+  </header>
 
-<main class="wrap">
-  <div class="hero">
-    <div>
-      <h1>Nourishing <em>dignity</em>, one parcel at a time.</h1>
-      <p>We deliver monthly food parcels to families in distress and unhoused people across South African municipalities.</p>
-      <a href="#pledge" class="btn btn-primary">Donate now</a>
-      <a href="#volunteer" class="btn btn-outline" style="margin-left:10px;">Volunteer</a>
-      <div class="stats">
-        <div><b>12,450</b><small>Parcels delivered</small></div>
-        <div><b>340</b><small>Active volunteers</small></div>
-        <div><b>15</b><small>Municipalities</small></div>
+  <main class="public-wrap">
+    <div class="hero">
+      <div>
+        <h1>Nourishing <em>dignity</em>, one parcel at a time.</h1>
+        <p>We coordinate food support operations across South African municipalities — connecting NPOs, churches, sponsors, and volunteers.</p>
+        <a href="#pledge" class="btn btn-primary">Donate now</a>
+        <a href="#account-section" class="btn btn-outline" style="margin-left:8px;">Volunteer</a>
+        <div class="stats">
+          <div><b>12,450</b><small>Parcels delivered</small></div>
+          <div><b>340</b><small>Active volunteers</small></div>
+          <div><b>15</b><small>Municipalities</small></div>
+        </div>
       </div>
+      <div class="hero-quote">"A small warm sticker on a brown box feels like a gift, not a handout."</div>
     </div>
-    <div class="hero-box">"A small warm sticker on a brown box feels like a gift, not a handout."</div>
-  </div>
 
-  <section id="volunteer">
-    <div class="section-title">
+    <section id="how" class="public-section">
       <h2>How we work</h2>
-      <p>From retail collections to street-level distribution — coordinated and transparent.</p>
-    </div>
-    <div class="grid3">
-      <div class="card"><h3>Retail collections</h3><p>Surplus food from Woolworths, Shoprite, and local partners — dry goods, tins, fresh produce.</p></div>
-      <div class="card"><h3>Logistics & transport</h3><p>Volunteer drivers move parcels from storage to distribution sites across municipalities.</p></div>
-      <div class="card"><h3>GPS-tagged distribution</h3><p>Every parcel is logged with site, timestamp, and GPS — full accountability for funders.</p></div>
-    </div>
-  </section>
-
-  <section id="account-section">
-    <div class="section-title" id="authHeading">
-      <h2 id="authTitle">Join Living Souls</h2>
-      <p id="authSub">Sign up with your email — we'll send you a secure link to set your password.</p>
-    </div>
-
-    <div class="panel" id="authPanel">
-      <div class="auth-tabs">
-        <div class="auth-tab active" data-tab="signup">Sign up</div>
-        <div class="auth-tab" data-tab="signin">Sign in</div>
-        <div class="auth-tab" data-tab="reset">Forgot password</div>
+      <p class="sub">From retail collections to street-level distribution — coordinated and transparent.</p>
+      <div class="grid3">
+        <div class="pub-card"><h3>Retail collections</h3><p>Surplus food from Woolworths, Shoprite, and local partners — dry goods, tins, fresh produce.</p></div>
+        <div class="pub-card"><h3>Logistics & transport</h3><p>Volunteer drivers move parcels from storage to distribution sites across municipalities.</p></div>
+        <div class="pub-card"><h3>GPS-tagged distribution</h3><p>Every parcel is logged with site, timestamp, and GPS — full accountability for funders.</p></div>
       </div>
+    </section>
 
-      <form id="signupForm" class="auth-pane active" novalidate>
-        <label>Full name</label>
-        <input name="name" required placeholder="e.g. Thandi Mokoena">
-        <label>Email</label>
-        <input name="email" type="email" required placeholder="you@example.com">
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:20px;">Send me a sign-up link</button>
-        <p class="msg" id="signupMsg"></p>
-      </form>
+    <section id="account-section" class="public-section">
+      <h2>Join Living Souls</h2>
+      <p class="sub">Sign up with your email — we'll send a secure link to set your password.</p>
+      <div class="auth-wrap" id="authPanel">
+        <div class="auth-tabs">
+          <div class="auth-tab active" data-tab="signup">Sign up</div>
+          <div class="auth-tab" data-tab="signin">Sign in</div>
+          <div class="auth-tab" data-tab="reset">Forgot password</div>
+        </div>
+        <form id="signupForm" class="auth-pane active" novalidate>
+          <label>Full name</label>
+          <input name="name" required placeholder="e.g. Thandi Mokoena">
+          <label>Email</label>
+          <input name="email" type="email" required placeholder="you@example.com">
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px;">Send me a sign-up link</button>
+          <p class="msg" id="signupMsg"></p>
+        </form>
+        <form id="signinForm" class="auth-pane" novalidate>
+          <label>Email</label>
+          <input name="email" type="email" required>
+          <label>Password</label>
+          <input name="password" type="password" required>
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px;">Sign in</button>
+          <p class="msg" id="signinMsg"></p>
+        </form>
+        <form id="resetForm" class="auth-pane" novalidate>
+          <p style="font-size:.9rem;color:var(--muted);">Enter your email and we'll send a reset link.</p>
+          <label>Email</label>
+          <input name="email" type="email" required>
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px;">Send reset link</button>
+          <p class="msg" id="resetMsg"></p>
+        </form>
+      </div>
+    </section>
 
-      <form id="signinForm" class="auth-pane" novalidate>
-        <label>Email</label>
-        <input name="email" type="email" required>
-        <label>Password</label>
-        <input name="password" type="password" required>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:20px;">Sign in</button>
-        <p class="msg" id="signinMsg"></p>
-      </form>
-
-      <form id="resetForm" class="auth-pane" novalidate>
-        <p style="font-size:.95rem;color:#5a5f5c;">Enter your email and we'll send you a link to reset your password.</p>
-        <label>Email</label>
-        <input name="email" type="email" required>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:20px;">Send reset link</button>
-        <p class="msg" id="resetMsg"></p>
-      </form>
-    </div>
-
-    <div id="account" style="display:none;"></div>
-  </section>
-
-  <section id="pledge">
-    <div class="section-title">
+    <section id="pledge" class="public-section">
       <h2>Make a monthly pledge</h2>
-      <p>We email you and the structure your bank details immediately.</p>
-    </div>
-    <form class="panel" id="pledgeForm">
-      <div class="row">
-        <div><label>Your name</label><input name="donor_name" required></div>
-        <div><label>Email</label><input name="email" type="email" required></div>
+      <p class="sub">We email you and the structure your bank details immediately.</p>
+      <div class="auth-wrap">
+        <form id="pledgeForm">
+          <div class="row2">
+            <div><label>Your name</label><input name="donor_name" required></div>
+            <div><label>Email</label><input name="email" type="email" required></div>
+          </div>
+          <div class="row2">
+            <div><label>Amount (R)</label><input name="amount" type="number" min="10" required></div>
+            <div><label>Reference</label><input name="reference" placeholder="e.g. Dec parcel"></div>
+          </div>
+          <label>Choose a structure</label>
+          <select name="structure_id" id="structureSelect" required><option value="">Loading...</option></select>
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px;">Record my pledge</button>
+          <p class="msg" id="pledgeMsg"></p>
+        </form>
       </div>
-      <div class="row">
-        <div><label>Amount (R)</label><input name="amount" type="number" min="10" required></div>
-        <div><label>Reference</label><input name="reference" placeholder="e.g. Dec parcel"></div>
-      </div>
-      <label>Choose a structure</label>
-      <select name="structure_id" id="structureSelect" required><option value="">Loading...</option></select>
-      <button type="submit" class="btn btn-primary" style="width:100%;margin-top:20px;">Record my pledge</button>
-      <p id="pledgeMsg" class="msg"></p>
-    </form>
-  </section>
-</main>
+    </section>
+  </main>
+</div>
 
-<footer>
-  <div class="wrap">
-    <p>© 2026 Living Souls NPO · <a href="mailto:livingsouls@gmail.com">livingsouls@gmail.com</a></p>
+<!-- ================= AUTHENTICATED APP SHELL ================= -->
+<div id="appView" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="logo"><span>✦</span> Living Souls</div>
+    <nav id="sidebarNav"></nav>
+    <div class="side-user">
+      <b id="sideEmail">—</b>
+      <small id="sideRole" style="color:#9ab8a7;"></small>
+      <button class="btn btn-danger btn-sm" onclick="signOut()">Sign out</button>
+    </div>
+  </aside>
+  <div class="main-area">
+    <header class="topbar">
+      <h1 id="pageTitle">Dashboard</h1>
+      <div class="topbar-meta" id="topbarMeta"></div>
+    </header>
+    <main class="workspace" id="workspace"></main>
   </div>
-</footer>
+</div>
+
+<!-- ================= ONBOARDING / PASSWORD GATE MODAL VIEW ================= -->
+<div id="gateView" class="hidden" style="min-height:100vh;display:grid;place-items:center;padding:24px;">
+  <div id="gateBox" style="max-width:560px;width:100%;"></div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="municipalities.js"></script>
 <script src="app.js"></script>
 
 <script>
+// Auth tabs
 document.querySelectorAll(".auth-tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".auth-tab").forEach(t => t.classList.remove("active"));
@@ -190,7 +300,6 @@ function whenDbReady(cb, tries = 50) {
 whenDbReady(async () => {
   const db = window.db;
 
-  // SIGN UP
   document.getElementById("signupForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, msg = document.getElementById("signupMsg");
@@ -207,7 +316,6 @@ whenDbReady(async () => {
     f.reset();
   });
 
-  // SIGN IN
   document.getElementById("signinForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, msg = document.getElementById("signinMsg");
@@ -218,10 +326,9 @@ whenDbReady(async () => {
     const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) { msg.textContent = "Error: " + error.message; msg.className = "msg error"; return; }
     msg.textContent = "Signed in. Loading..."; msg.className = "msg ok";
-    setTimeout(() => window.load && window.load(), 300);
+    setTimeout(() => window.load && window.load(), 250);
   });
 
-  // RESET
   document.getElementById("resetForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, msg = document.getElementById("resetMsg");
@@ -245,7 +352,6 @@ whenDbReady(async () => {
     sel.innerHTML = `<option value="">Could not load structures: ${err.message}</option>`;
   }
 
-  // Pledge submit
   document.getElementById("pledgeForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const msg = document.getElementById("pledgeMsg");

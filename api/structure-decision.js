@@ -13,7 +13,6 @@ export default async function handler(req, res) {
   const { data: structure } = await supabase.from("structures").select().eq("id", structure_id).single();
   if (!structure) return res.status(404).json({ error: "Structure not found" });
 
-  // Find applicant email (admin of this structure)
   const { data: admin } = await supabase
     .from("profiles")
     .select("email")
@@ -33,32 +32,26 @@ export default async function handler(req, res) {
   if (decision === "approved") {
     subject = "Your Living Souls organisation has been approved";
     html = `<p>Hi,</p><p>Good news — <b>${structure.name}</b> has been approved in <b>${structure.municipality}</b>.</p>
-            <p><a href="${site}">Sign in to the portal</a></p>`;
+            <p><a href="${site}">Sign in to your portal</a></p>`;
   } else if (decision === "rejected") {
     subject = "Your Living Souls organisation registration was not approved";
     html = `<p>Hi,</p><p>We could not approve <b>${structure.name}</b> at this time.</p>
             <p>Reason: ${reason || "Not specified"}</p>
-            <p>You may reply to this email or re-register with updated details.</p>`;
+            <p>Reply to this email or register again with updated information.</p>`;
   } else if (decision === "diverted") {
-    subject = "Action needed: Municipality / Ward diversion for your organisation";
-    html = `<p>Hi,</p><p>Your registration for <b>${structure.name}</b> has been diverted to a different area:</p>
+    subject = "Action required: Proposed Municipality / Ward relocation";
+    html = `<p>Hi,</p><p>Your registration for <b>${structure.name}</b> has been diverted to:</p>
             <ul><li><b>Municipality:</b> ${new_municipality}</li><li><b>Wards:</b> ${new_wards || "—"}</li></ul>
-            <p>Please sign in to the portal and choose <b>Accept</b> or <b>Decline</b> this diversion.</p>
+            <p>Please sign in and <b>Accept</b> or <b>Decline</b> this proposal.</p>
             <p><a href="${site}">Open portal</a></p>`;
   } else {
     return res.status(400).json({ error: "Unknown decision" });
   }
 
   try {
-    await resend.emails.send({
-      from: `Living Souls <${from}>`,
-      to,
-      subject,
-      html
-    });
+    await resend.emails.send({ from: `Living Souls <${from}>`, to, subject, html });
   } catch (e) {
-    return res.status(200).json({ ok: true, note: "Saved but email failed: " + e.message });
+    return res.status(200).json({ ok: true, note: "Saved, email failed: " + e.message });
   }
-
   return res.status(200).json({ ok: true });
 }
