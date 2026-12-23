@@ -1,10 +1,10 @@
 // ============================================================
-// LIVING SOULS — app.js (email token link -> password -> profile -> dashboard)
+// LIVING SOULS — app.js (full, token-link -> password -> profile -> dashboard)
 // ============================================================
 
-// PASTE YOUR SUPABASE URL AND ANON KEY HERE:
+// 1. PASTE YOUR SUPABASE URL AND ANON KEY HERE:
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
-const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4";
+const KEY = "eyJhbGciOi..."; // <-- replace with your Supabase anon public key
 // ============================================================
 
 const db = URL_ && !URL_.includes("YOURPROJECT") ? supabase.createClient(URL_, KEY) : null;
@@ -63,7 +63,8 @@ async function load() {
     return;
   }
 
-  user = (await db.auth.getUser()).data.user;
+  const userRes = await db.auth.getUser();
+  user = userRes.data.user;
 
   // 1. Not signed in -> show auth tabs
   if (!user) {
@@ -72,24 +73,26 @@ async function load() {
     return;
   }
 
-  // 2. Signed in via token link or password
-  // Hide public auth tabs, show portal mount
+  // 2. Signed in -> hide public auth tabs, show portal mount
   if (authPanel) authPanel.style.display = "none";
   if (box) box.style.display = "block";
 
-  // 3. Ensure profile row exists (handle_new_user trigger normally does this)
+  // 3. Ensure profile row exists
   let profileRes = await db.from("profiles").select().eq("id", user.id).maybeSingle();
-  if (profileRes.error) { box.innerHTML = `<div class="panel"><h2>Error loading profile</h2><p>${esc(profileRes.error.message)}</p></div>`; return; }
+  if (profileRes.error) {
+    box.innerHTML = `<div class="panel"><h2>Error loading profile</h2><p>${esc(profileRes.error.message)}</p></div>`;
+    return;
+  }
 
   if (!profileRes.data) {
-    // Create missing profile row
     await db.from("profiles").insert({ id: user.id, email: user.email });
     profileRes = await db.from("profiles").select().eq("id", user.id).single();
   }
   me = profileRes.data;
 
-  // 4. First-time token link user: ask to create password
-  if (!user.user_metadata?.has_password) {
+  // 4. First-time token link user: force password creation before anything else
+  const hasPassword = user.user_metadata?.has_password === true;
+  if (!hasPassword) {
     box.innerHTML = `<form class="panel" onsubmit="setPw(event)">
       <h2>Create your password</h2>
       <p>Choose a password (min 8 characters) to finish setting up your account.</p>
@@ -115,9 +118,14 @@ window.load = load;
 
 async function setPw(e) {
   e.preventDefault();
-  ok(await db.auth.updateUser({ password: $("pw").value, data: { has_password: true } }));
+  const { error } = await db.auth.updateUser({
+    password: $("pw").value,
+    data: { has_password: true }
+  });
+  if (error) { alert(error.message); return; }
   load();
 }
+window.setPw = setPw;
 
 async function chooseStructure() {
   const list = ok(await db.rpc("list_structures"));
@@ -144,18 +152,21 @@ async function chooseStructure() {
       <button class="btn btn-primary" style="width:100%;margin-top:16px;">Register</button>
     </form>`;
 }
+window.chooseStructure = chooseStructure;
 
 async function join(e) {
   e.preventDefault();
   ok(await db.rpc("join_structure", values(e.target)));
   load();
 }
+window.join = join;
 
 async function registerStructure(e) {
   e.preventDefault();
   ok(await db.rpc("register_structure", { d: values(e.target) }));
   load();
 }
+window.registerStructure = registerStructure;
 
 const NEEDS = ["Households","Families","Individuals","Child-headed households","Elderly-headed households","Age 0 to 5","Primary school","Secondary school","School leavers","Adults","60 and over","Homeless","Living with disability","Unemployed adults","No income or grant","Family parcels","Street packs","Baby food packs","Special diets","Children's clothing","Adult clothing","Shoes","Blankets","School uniforms","School shoes","Stationery packs","School meals","No water","No cooking facilities","No electricity","Need shelter","Hygiene packs","Health or social work referrals"];
 
@@ -166,11 +177,13 @@ async function saveNeeds(e) {
   alert("Saved.");
   portal();
 }
+window.saveNeeds = saveNeeds;
 
 async function decideStructure(s, decision) {
   ok(await db.rpc("decide_structure", { s, decision }));
   portal();
 }
+window.decideStructure = decideStructure;
 
 async function addHousehold(e) {
   e.preventDefault();
@@ -179,12 +192,14 @@ async function addHousehold(e) {
   ok(await db.from("households").insert(d));
   portal();
 }
+window.addHousehold = addHousehold;
 
 async function saveCapacity(e) {
   e.preventDefault();
   ok(await db.from("capacity").upsert({ structure_id: me.structure_id, ...values(e.target), updated_at: new Date().toISOString() }));
   portal();
 }
+window.saveCapacity = saveCapacity;
 
 function onboard() {
   box.innerHTML = `<form class="panel" onsubmit="register(event)">
@@ -202,6 +217,7 @@ function onboard() {
     <button class="btn btn-primary" style="width:100%;margin-top:16px;">Sign and submit</button>
   </form>`;
 }
+window.onboard = onboard;
 
 async function register(e) {
   e.preventDefault();
@@ -212,6 +228,7 @@ async function register(e) {
   await sendSchedule(user.id);
   load();
 }
+window.register = register;
 
 async function sendSchedule(id) {
   const { data } = await db.auth.getSession();
@@ -222,6 +239,7 @@ async function sendSchedule(id) {
   });
   alert(r.ok ? "Agreement and schedule emailed." : "Saved, but the email failed. Please contact livingsouls@gmail.com.");
 }
+window.sendSchedule = sendSchedule;
 
 async function portal() {
   const boss = me.approved && ["admin","scheduler"].includes(me.role);
@@ -352,6 +370,7 @@ async function portal() {
 
   box.innerHTML = h;
 }
+window.portal = portal;
 
 async function add(e, t) { e.preventDefault(); ok(await db.from(t).insert(values(e.target))); portal(); }
 async function addSite(e) { e.preventDefault(); ok(await db.from("centres").insert({ ...values(e.target), municipality: area })); portal(); }
@@ -359,10 +378,24 @@ async function decide(id, status) { ok(await db.from("payments").update({ status
 async function change(t, id, v) { ok(await db.from(t).update(v).eq("id", id)); portal(); }
 async function drop(id) { ok(await db.from("slots").delete().eq("id", id)); portal(); }
 
+window.add = add;
+window.addSite = addSite;
+window.decide = decide;
+window.change = change;
+window.drop = drop;
+
 // Boot
 (async function boot() {
+  if (!db) { load(); return; }
+
+  // Listen for auth state changes (magic link redirect fires SIGNED_IN)
+  db.auth.onAuthStateChange((event, session) => {
+    console.log("Auth event:", event, session?.user?.email);
+    if (event === "SIGNED_IN" || event === "PASSWORD_RECOVERY" || event === "TOKEN_REFRESHED") {
+      load();
+    }
+  });
+
+  // Initial load (also catches users who are already signed in)
   load();
-  if (db) {
-    db.auth.onAuthStateChange(() => load());
-  }
 })();
