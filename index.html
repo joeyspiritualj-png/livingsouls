@@ -108,7 +108,6 @@
         <div class="auth-tab" data-tab="reset">Forgot password</div>
       </div>
 
-      <!-- SIGN UP -->
       <form id="signupForm" class="auth-pane active" novalidate>
         <label>Full name</label>
         <input name="name" required placeholder="e.g. Thandi Mokoena">
@@ -118,7 +117,6 @@
         <p class="msg" id="signupMsg"></p>
       </form>
 
-      <!-- SIGN IN -->
       <form id="signinForm" class="auth-pane" novalidate>
         <label>Email</label>
         <input name="email" type="email" required>
@@ -128,7 +126,6 @@
         <p class="msg" id="signinMsg"></p>
       </form>
 
-      <!-- RESET -->
       <form id="resetForm" class="auth-pane" novalidate>
         <p style="font-size:.95rem;color:#5a5f5c;">Enter your email and we'll send you a link to reset your password.</p>
         <label>Email</label>
@@ -138,7 +135,6 @@
       </form>
     </div>
 
-    <!-- Portal mount -->
     <div id="account" style="display:none;"></div>
   </section>
 
@@ -175,7 +171,7 @@
 <script src="app.js"></script>
 
 <script>
-// --- Tab switching ---
+// Tabs
 document.querySelectorAll(".auth-tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".auth-tab").forEach(t => t.classList.remove("active"));
@@ -185,141 +181,82 @@ document.querySelectorAll(".auth-tab").forEach(tab => {
   });
 });
 
-// --- Wait for db ready ---
 function whenDbReady(cb, tries = 50) {
   if (window.db) return cb();
-  if (tries <= 0) {
-    alert("Supabase is not configured. Add URL_ and KEY in app.js.");
-    return;
-  }
+  if (tries <= 0) return;
   setTimeout(() => whenDbReady(cb, tries - 1), 200);
 }
 
 whenDbReady(async () => {
   const db = window.db;
-  console.log("Supabase DB ready:", db);
 
-  // Immediate auth state change handling
-  db.auth.onAuthStateChange((event, session) => {
-    console.log("Auth event:", event, session);
-    if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
-      window.load && window.load();
-    }
-  });
+  // NO duplicate onAuthStateChange here — app.js handles it.
 
-  // --- SIGN UP ---
+  // Scroll to account section whenever signed in
+  const origLoad = window.load;
+  if (origLoad) {
+    window.load = async function() {
+      await origLoad();
+      const hasUser = await db.auth.getUser();
+      if (hasUser.data.user) {
+        document.getElementById("account-section")?.scrollIntoView({ behavior: "smooth" });
+      }
+    };
+  }
+
+  // SIGN UP
   document.getElementById("signupForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const f = e.target;
-    const msg = document.getElementById("signupMsg");
+    const f = e.target, msg = document.getElementById("signupMsg");
     const name = f.elements["name"]?.value?.trim();
     const email = f.elements["email"]?.value?.trim();
-
-    console.log("Signup clicked:", { name, email });
-
     if (!name || !email) {
-      msg.textContent = "Please enter your name and email.";
-      msg.className = "msg error";
-      return;
+      msg.textContent = "Please enter your name and email."; msg.className = "msg error"; return;
     }
-
-    msg.textContent = "Sending sign-up link...";
-    msg.className = "msg";
-
-    try {
-      const { data, error } = await db.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: window.location.origin + "/",
-          data: { full_name: name, has_password: false }
-        }
-      });
-
-      console.log("Signup response:", { data, error });
-
-      if (error) {
-        msg.textContent = "Error: " + error.message;
-        msg.className = "msg error";
-        return;
+    msg.textContent = "Sending sign-up link..."; msg.className = "msg";
+    const { error } = await db.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: window.location.origin + "/",
+        data: { full_name: name, has_password: false }
       }
-
-      msg.textContent = "Check your email! Click the secure link to set your password.";
-      msg.className = "msg ok";
-      f.reset();
-    } catch (err) {
-      console.error("Signup exception:", err);
-      msg.textContent = "Unexpected error: " + err.message;
-      msg.className = "msg error";
-    }
+    });
+    if (error) { msg.textContent = "Error: " + error.message; msg.className = "msg error"; return; }
+    msg.textContent = "Check your email! Click the secure link to set your password."; msg.className = "msg ok";
+    f.reset();
   });
 
-  // --- SIGN IN ---
+  // SIGN IN
   document.getElementById("signinForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const f = e.target;
-    const msg = document.getElementById("signinMsg");
+    const f = e.target, msg = document.getElementById("signinMsg");
     const email = f.elements["email"]?.value?.trim();
     const password = f.elements["password"]?.value;
-
     if (!email || !password) {
-      msg.textContent = "Please enter email and password.";
-      msg.className = "msg error";
-      return;
+      msg.textContent = "Please enter email and password."; msg.className = "msg error"; return;
     }
-
-    msg.textContent = "Signing in...";
-    msg.className = "msg";
-
-    try {
-      const { error } = await db.auth.signInWithPassword({ email, password });
-      if (error) {
-        msg.textContent = "Error: " + error.message;
-        msg.className = "msg error";
-        return;
-      }
-      msg.textContent = "Signed in. Loading portal...";
-      msg.className = "msg ok";
-      setTimeout(() => window.load && window.load(), 500);
-    } catch (err) {
-      msg.textContent = "Unexpected error: " + err.message;
-      msg.className = "msg error";
-    }
+    msg.textContent = "Signing in..."; msg.className = "msg";
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) { msg.textContent = "Error: " + error.message; msg.className = "msg error"; return; }
+    msg.textContent = "Signed in. Loading..."; msg.className = "msg ok";
+    setTimeout(() => window.load && window.load(), 300);
   });
 
-  // --- RESET ---
+  // RESET
   document.getElementById("resetForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const f = e.target;
-    const msg = document.getElementById("resetMsg");
+    const f = e.target, msg = document.getElementById("resetMsg");
     const email = f.elements["email"]?.value?.trim();
-
-    if (!email) {
-      msg.textContent = "Please enter your email.";
-      msg.className = "msg error";
-      return;
-    }
-
-    msg.textContent = "Sending reset link...";
-    msg.className = "msg";
-
-    try {
-      const { error } = await db.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + "/",
-      });
-      if (error) {
-        msg.textContent = "Error: " + error.message;
-        msg.className = "msg error";
-        return;
-      }
-      msg.textContent = "Check your email for the reset link.";
-      msg.className = "msg ok";
-    } catch (err) {
-      msg.textContent = "Unexpected error: " + err.message;
-      msg.className = "msg error";
-    }
+    if (!email) { msg.textContent = "Please enter your email."; msg.className = "msg error"; return; }
+    msg.textContent = "Sending reset link..."; msg.className = "msg";
+    const { error } = await db.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + "/"
+    });
+    if (error) { msg.textContent = "Error: " + error.message; msg.className = "msg error"; return; }
+    msg.textContent = "Check your email for the reset link."; msg.className = "msg ok";
   });
 
-  // --- Pledge dropdown ---
+  // Pledge dropdown
   const sel = document.getElementById("structureSelect");
   try {
     const { data, error } = await db.rpc("list_structures");
@@ -330,37 +267,23 @@ whenDbReady(async () => {
       sel.innerHTML = `<option value="">No structures approved yet</option>`;
     }
   } catch (err) {
-    console.error("List structures failed:", err);
     sel.innerHTML = `<option value="">Could not load structures: ${err.message}</option>`;
   }
 
-  // --- Pledge submit ---
+  // Pledge submit
   document.getElementById("pledgeForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const msg = document.getElementById("pledgeMsg");
-    msg.textContent = "Sending...";
-    msg.className = "msg";
-
-    try {
-      const body = Object.fromEntries(new FormData(ev.target));
-      const res = await fetch("/api/pledge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-      const out = await res.json();
-      if (out.ok) {
-        msg.textContent = "Thank you! Check your email for bank details.";
-        msg.className = "msg ok";
-        ev.target.reset();
-      } else {
-        msg.textContent = "Error: " + (out.error || "could not send");
-        msg.className = "msg error";
-      }
-    } catch (err) {
-      msg.textContent = "Network error: " + err.message;
-      msg.className = "msg error";
-    }
+    msg.textContent = "Sending..."; msg.className = "msg";
+    const body = Object.fromEntries(new FormData(ev.target));
+    const res = await fetch("/api/pledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const out = await res.json();
+    if (out.ok) { msg.textContent = "Thank you! Check your email for bank details."; msg.className = "msg ok"; ev.target.reset(); }
+    else { msg.textContent = "Error: " + (out.error || "could not send"); msg.className = "msg error"; }
   });
 });
 </script>

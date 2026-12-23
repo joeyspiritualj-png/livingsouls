@@ -1,5 +1,6 @@
 // ============================================================
-// LIVING SOULS — app.js (full, token-link -> password -> profile -> dashboard)
+// LIVING SOULS — app.js
+// Full flow: email token link -> create password -> structure -> profile -> dashboard
 // ============================================================
 
 // 1. PASTE YOUR SUPABASE URL AND ANON KEY HERE:
@@ -57,6 +58,12 @@ const field = c =>
   : c === "municipality" ? `<select name="${c}">${muni(area)}</select>`
   : `<label>${c.replace("_", " ")}<input name="${c}" required type="${["date","expiry"].includes(c) ? "date" : ["amount","qty","parcels","families","homeless_households","homeless_people","petrol","hire"].includes(c) ? "number" : "text"}"></label>`;
 
+function scrollToAccount() {
+  const sec = document.getElementById("account-section");
+  if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+window.scrollToAccount = scrollToAccount;
+
 async function load() {
   if (!db) {
     if (box) box.innerHTML = `<div class="panel"><h2>Supabase not configured</h2><p>Add your Project URL and anon key at the top of app.js.</p></div>`;
@@ -90,7 +97,7 @@ async function load() {
   }
   me = profileRes.data;
 
-  // 4. First-time token link user: force password creation before anything else
+  // 4. First-time token link user: force password creation
   const hasPassword = user.user_metadata?.has_password === true;
   if (!hasPassword) {
     box.innerHTML = `<form class="panel" onsubmit="setPw(event)">
@@ -99,6 +106,7 @@ async function load() {
       <label>New password<input id="pw" type="password" minlength="8" required></label>
       <button class="btn btn-primary" style="width:100%;margin-top:16px;">Save password & continue</button>
     </form>`;
+    scrollToAccount();
     return;
   }
 
@@ -106,13 +114,22 @@ async function load() {
   vol = ok(await db.from("volunteers").select().eq("id", user.id).maybeSingle());
 
   // 6. No structure yet -> join or register one
-  if (!me.structure_id && !me.platform_admin) return chooseStructure();
+  if (!me.structure_id && !me.platform_admin) {
+    chooseStructure();
+    scrollToAccount();
+    return;
+  }
 
   // 7. No volunteer profile yet -> onboarding form
-  if (!vol) return onboard();
+  if (!vol) {
+    onboard();
+    scrollToAccount();
+    return;
+  }
 
   // 8. All done -> portal/dashboard
   portal();
+  scrollToAccount();
 }
 window.load = load;
 
@@ -151,6 +168,7 @@ async function chooseStructure() {
       <label>Wards served<input name="wards"></label>
       <button class="btn btn-primary" style="width:100%;margin-top:16px;">Register</button>
     </form>`;
+  scrollToAccount();
 }
 window.chooseStructure = chooseStructure;
 
@@ -216,6 +234,7 @@ function onboard() {
     <label><input type="checkbox" required style="display:inline;width:auto"> I agree</label>
     <button class="btn btn-primary" style="width:100%;margin-top:16px;">Sign and submit</button>
   </form>`;
+  scrollToAccount();
 }
 window.onboard = onboard;
 
@@ -388,7 +407,13 @@ window.drop = drop;
 (async function boot() {
   if (!db) { load(); return; }
 
-  // Listen for auth state changes (magic link redirect fires SIGNED_IN)
+  // If URL has auth tokens from the magic-link redirect, clean the hash after Supabase parses it
+  if (window.location.hash.includes("access_token") || window.location.hash.includes("refresh_token")) {
+    setTimeout(() => {
+      history.replaceState(null, "", window.location.pathname);
+    }, 1000);
+  }
+
   db.auth.onAuthStateChange((event, session) => {
     console.log("Auth event:", event, session?.user?.email);
     if (event === "SIGNED_IN" || event === "PASSWORD_RECOVERY" || event === "TOKEN_REFRESHED") {
@@ -396,6 +421,5 @@ window.drop = drop;
     }
   });
 
-  // Initial load (also catches users who are already signed in)
   load();
 })();
