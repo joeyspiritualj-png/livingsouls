@@ -1,9 +1,9 @@
 // ============================================================
-// LIVING SOULS — app.js (full, clean flow)
+// LIVING SOULS — app.js (full: auth, admin dashboard, approvals, divert)
 // ============================================================
 
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
-const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4"; // <-- replace with your full Supabase anon key
+const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4"; // <-- keep your full anon key
 
 const db = URL_ && !URL_.includes("YOURPROJECT") ? supabase.createClient(URL_, KEY) : null;
 window.db = db;
@@ -27,7 +27,7 @@ const muni = sel => {
 };
 
 const hh = h => String(h).padStart(2, "0") + "H00";
-const table = (h, rows) => `<div class="s"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join("")}</tr>`).join("")}</table></div>`;
+const table = (h, rows) => `<div class="s" style="overflow-x:auto"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join("")}</tr>`).join("")}</table></div>`;
 const grid = cell => {
   const mon = new Date();
   mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
@@ -39,7 +39,7 @@ const grid = cell => {
 const ok = r => { if (r.error) { alert(r.error.message); throw r.error; } return r.data; };
 const values = f => Object.fromEntries(new FormData(f));
 
-let user, me, vol, tab = "Approvals", area = "City of Tshwane";
+let user, me, vol, tab = "Admin Dashboard", area = "City of Tshwane";
 
 const T = {
   Funds: ["donations", "finance_admin", ["donor","amount","date"]],
@@ -97,7 +97,7 @@ async function load() {
   }
   me = profileRes.data;
 
-  // 1. Password gate
+  // Password gate
   const hasPassword = user.user_metadata?.has_password === true;
   if (!hasPassword) {
     box.innerHTML = `<form class="panel" onsubmit="setPw(event)">
@@ -112,33 +112,47 @@ async function load() {
 
   vol = ok(await db.from("volunteers").select().eq("id", user.id).maybeSingle());
 
-  // 2. No structure -> register or join
   if (!me.structure_id && !me.platform_admin) {
-    await chooseStructure();
-    scrollToAccount();
-    return;
+    await chooseStructure(); scrollToAccount(); return;
   }
 
-  // 3. If user has structure but pending approval
-  if (!me.platform_admin && !me.approved) {
-    box.innerHTML = `<div class="panel">
-      <h2>Pending approval</h2>
-      <p>Your organisation has been registered. A platform admin must approve your access before you can continue.</p>
-      <p>Signed in as <b>${esc(user.email)}</b></p>
-      <button class="btn btn-danger" onclick="db.auth.signOut().then(()=>location.reload())">Sign out</button>
-    </div>`;
-    scrollToAccount();
-    return;
+  // Check diverted status on applicant side
+  if (me.structure_id) {
+    const st = ok(await db.from("structures").select().eq("id", me.structure_id).single());
+    if (st.status === "diverted" && st.diversion_status === "pending") {
+      box.innerHTML = `<div class="panel">
+        <h2>Diversion proposed for your organisation</h2>
+        <p>Admin proposed moving <b>${esc(st.name)}</b> to:</p>
+        <ul>
+          <li><b>Municipality:</b> ${esc(st.diverted_municipality || "—")}</li>
+          <li><b>Wards:</b> ${esc(st.diverted_wards || "—")}</li>
+        </ul>
+        <button class="btn btn-primary" onclick="respondDiversion('${st.id}', true)">Accept new area</button>
+        <button class="btn btn-danger" onclick="respondDiversion('${st.id}', false)">Decline</button>
+      </div>`;
+      scrollToAccount();
+      return;
+    }
+    if (st.status === "declined") {
+      box.innerHTML = `<div class="panel">
+        <h2>Registration not approved</h2>
+        <p>Reason: ${esc(st.rejection_reason || "Not specified")}</p>
+        <button class="btn btn-danger" onclick="db.auth.signOut().then(()=>location.reload())">Sign out</button>
+      </div>`;
+      scrollToAccount(); return;
+    }
+    if (st.status !== "approved" && !me.platform_admin) {
+      box.innerHTML = `<div class="panel">
+        <h2>Pending approval</h2>
+        <p>Your organisation has been registered. A platform admin must approve your access.</p>
+        <button class="btn btn-danger" onclick="db.auth.signOut().then(()=>location.reload())">Sign out</button>
+      </div>`;
+      scrollToAccount(); return;
+    }
   }
 
-  // 4. No volunteer record -> onboarding (only if approved and not admin)
-  if (!vol && !me.platform_admin) {
-    onboard();
-    scrollToAccount();
-    return;
-  }
+  if (!vol && !me.platform_admin) { onboard(); scrollToAccount(); return; }
 
-  // 5. Portal (platform admin sees Approvals even without volunteer record)
   portal();
   scrollToAccount();
 }
@@ -151,6 +165,12 @@ async function setPw(e) {
   load();
 }
 window.setPw = setPw;
+
+async function respondDiversion(s, accept) {
+  ok(await db.rpc("respond_diversion", { s, accept }));
+  load();
+}
+window.respondDiversion = respondDiversion;
 
 async function chooseStructure() {
   const list = ok(await db.rpc("list_structures"));
@@ -189,19 +209,47 @@ async function registerStructure(e) { e.preventDefault(); ok(await db.rpc("regis
 window.join = join;
 window.registerStructure = registerStructure;
 
-const NEEDS = ["Households","Families","Individuals","Child-headed households","Elderly-headed households","Age 0 to 5","Primary school","Secondary school","School leavers","Adults","60 and over","Homeless","Living with disability","Unemployed adults","No income or grant","Family parcels","Street packs","Baby food packs","Special diets","Children's clothing","Adult clothing","Shoes","Blankets","School uniforms","School shoes","Stationery packs","School meals","No water","No cooking facilities","No electricity","Need shelter","Hygiene packs","Health or social work referrals"];
+async function decideStructure(s, decision, extra) {
+  ok(await db.rpc("decide_structure", { s, decision }));
+  await fetch("/api/structure-decision", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ structure_id: s, decision, ...extra })
+  });
+  portal();
+}
+window.decideStructure = decideStructure;
+
+async function adminMoveAndDivert(s, newMuni, newWards) {
+  ok(await db.rpc("admin_divert_structure", { s, new_muni: newMuni, new_wards: newWards }));
+  await fetch("/api/structure-decision", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ structure_id: s, decision: "diverted", new_municipality: newMuni, new_wards: newWards })
+  });
+  portal();
+}
+window.adminMoveAndDivert = adminMoveAndDivert;
+
+async function adminReject(s) {
+  const reason = prompt("Reason for rejection:", "Area already well served / incomplete details");
+  if (reason === null) return;
+  ok(await db.rpc("admin_reject_structure", { s, reason }));
+  await fetch("/api/structure-decision", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ structure_id: s, decision: "rejected", reason })
+  });
+  portal();
+}
+window.adminReject = adminReject;
 
 async function saveNeeds(e) { e.preventDefault(); const { municipality, ward, ...data } = values(e.target); ok(await db.from("needs").insert({ municipality, ward, data })); alert("Saved."); portal(); }
-async function decideStructure(s, decision) { ok(await db.rpc("decide_structure", { s, decision })); portal(); }
-async function adminMoveStructure(s, newMuni) { ok(await db.rpc("admin_move_structure", { s, new_muni: newMuni })); portal(); }
 async function addHousehold(e) { e.preventDefault(); const d = values(e.target); d.child_headed = !!d.child_headed; ok(await db.from("households").insert(d)); portal(); }
 async function saveCapacity(e) { e.preventDefault(); ok(await db.from("capacity").upsert({ structure_id: me.structure_id, ...values(e.target), updated_at: new Date().toISOString() })); portal(); }
+window.saveNeeds = saveNeeds; window.addHousehold = addHousehold; window.saveCapacity = saveCapacity;
 
-window.saveNeeds = saveNeeds;
-window.decideStructure = decideStructure;
-window.adminMoveStructure = adminMoveStructure;
-window.addHousehold = addHousehold;
-window.saveCapacity = saveCapacity;
+const NEEDS = ["Households","Families","Individuals","Child-headed households","Elderly-headed households","Age 0 to 5","Primary school","Secondary school","School leavers","Adults","60 and over","Homeless","Living with disability","Unemployed adults","No income or grant","Family parcels","Street packs","Baby food packs","Special diets","Children's clothing","Adult clothing","Shoes","Blankets","School uniforms","School shoes","Stationery packs","School meals","No water","No cooking facilities","No electricity","Need shelter","Hygiene packs","Health or social work referrals"];
 
 function onboard() {
   box.innerHTML = `<form class="panel" onsubmit="register(event)">
@@ -240,10 +288,11 @@ async function sendSchedule(id) {
 }
 window.sendSchedule = sendSchedule;
 
+// ================= PORTAL & ADMIN DASHBOARD =================
 async function portal() {
   const boss = me.approved && ["admin","scheduler"].includes(me.role);
   const tabs = [
-    ...(me.platform_admin ? ["Approvals"] : []),
+    ...(me.platform_admin ? ["Admin Dashboard", "Approvals"] : []),
     ...(vol ? ["My roster"] : []),
     ...(me.approved ? ["Dashboard", ...Object.keys(T), "Needs analysis"] : []),
     ...(me.approved && ["admin","operations"].includes(me.role) ? ["Households"] : []),
@@ -252,67 +301,180 @@ async function portal() {
     ...(me.platform_admin || (me.approved && me.role === "admin") ? ["Coverage"] : []),
     ...(me.approved && me.role === "admin" ? ["History"] : [])
   ];
-
-  // Default tab
-  if (!tabs.includes(tab)) tab = tabs[0] || "Approvals";
+  if (!tabs.includes(tab)) tab = tabs[0] || "Admin Dashboard";
 
   let h = `<div class="panel">
     <h2>${me.platform_admin ? "Platform Admin" : "Welcome to Living Souls NPO"}</h2>
-    <p>Signed in as <b>${esc(user.email)}</b> ${me.approved ? "· Role: " + me.role : ""} ${me.platform_admin ? "· Platform Admin" : ""}</p>
+    <p>Signed in as <b>${esc(user.email)}</b> ${me.platform_admin ? "· Platform Admin" : ""}</p>
     <button class="btn btn-danger" onclick="db.auth.signOut().then(()=>location.reload())">Sign out</button>
-  </div>` +
-  `<div style="margin:16px 0;display:flex;gap:8px;flex-wrap:wrap;">` +
+  </div>
+  <div style="margin:16px 0;display:flex;gap:8px;flex-wrap:wrap;">` +
   tabs.map(t => `<button class="btn ${t===tab?'btn-primary':'btn-outline'}" onclick="tab='${t}';portal()">${t}</button>`).join("") +
   `</div>`;
 
-  // ---- APPROVALS ----
-  if (tab === "Approvals") {
-    const list = ok(await db.from("structures").select().order("name"));
-    const rows = [];
-    for (const x of list) {
-      const sameMuni = ok(await db.rpc("structures_in_municipality", { m: x.municipality }));
-      const others = sameMuni.filter(s => s.id !== x.id).map(s => s.name);
-      rows.push([
+  // ---- ADMIN DASHBOARD ----
+  if (tab === "Admin Dashboard") {
+    const [structures, profiles, volunteers, donations, payments, sponsors, resources, slots] = await Promise.all([
+      db.from("structures").select().order("created_at", { ascending: false }),
+      db.from("profiles").select(),
+      db.from("volunteers").select(),
+      db.from("donations").select(),
+      db.from("payments").select(),
+      db.from("sponsors").select(),
+      db.from("resources").select(),
+      db.from("slots").select()
+    ]);
+    const S = ok(structures), P = ok(profiles), V = ok(volunteers), D = ok(donations), Pay = ok(payments), Sp = ok(sponsors), Res = ok(resources), Sl = ok(slots);
+
+    const totalFunding = D.reduce((n, r) => n + Number(r.amount || 0), 0) + Sp.reduce((n, r) => n + Number(r.amount || 0), 0);
+    const totalSpent = Pay.reduce((n, r) => n + Number(r.amount || 0), 0);
+    const balance = totalFunding - totalSpent;
+
+    // Top 10 donors (from donations grouped by donor)
+    const donorMap = {};
+    D.forEach(r => { donorMap[r.donor] = (donorMap[r.donor] || 0) + Number(r.amount || 0); });
+    const topDonors = Object.entries(donorMap).sort((a,b) => b[1]-a[1]).slice(0,10);
+
+    // Top 10 sponsors
+    const sponsorMap = {};
+    Sp.forEach(r => { sponsorMap[r.name] = (sponsorMap[r.name] || 0) + Number(r.amount || 0); });
+    const topSponsors = Object.entries(sponsorMap).sort((a,b) => b[1]-a[1]).slice(0,10);
+
+    // Top volunteers by slot hours
+    const volCount = {};
+    Sl.forEach(s => { volCount[s.volunteer_id] = (volCount[s.volunteer_id] || 0) + 1; });
+    const topVols = Object.entries(volCount).sort((a,b) => b[1]-a[1]).slice(0,10).map(([id, hrs]) => {
+      const v = V.find(x => x.id === id);
+      return [v ? v.name : id, hrs + " hrs"];
+    });
+
+    // Top NPOs by funding received / volunteers
+    const topNpos = S.map(s => {
+      const vols = V.filter(v => v.structure_id === s.id).length;
+      const fund = D.filter(d => d.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0)
+                 + Sp.filter(sp => sp.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0);
+      return [s.name, s.municipality, vols, fund];
+    }).sort((a,b) => b[3]-a[3]).slice(0,10);
+
+    // Top spenders (structures by payments)
+    const spenderMap = {};
+    Pay.forEach(p => { const st = S.find(s => s.id === p.structure_id); const name = st ? st.name : "Unassigned"; spenderMap[name] = (spenderMap[name] || 0) + Number(p.amount || 0); });
+    const topSpenders = Object.entries(spenderMap).sort((a,b) => b[1]-a[1]).slice(0,10);
+
+    // Institutions detail rows
+    const instRows = S.map(s => {
+      const fund = D.filter(d => d.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0)
+                 + Sp.filter(sp => sp.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0);
+      const spent = Pay.filter(p => p.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0);
+      const vols = V.filter(v => v.structure_id === s.id).map(v => v.name).join(", ") || "—";
+      const spNames = Sp.filter(sp => sp.structure_id === s.id).map(sp => sp.name).join(", ") || "—";
+      const donors = [...new Set(D.filter(d => d.structure_id === s.id).map(d => d.donor))].join(", ") || "—";
+      const resItems = Res.filter(r => r.structure_id === s.id).map(r => `${r.item} (${r.qty} ${r.unit || ""})`).join(", ") || "—";
+      return [
+        `<b>${esc(s.name)}</b><br><small>${esc(s.type)} · ${esc(s.reg_no)}</small>`,
+        `${esc(s.municipality)}<br><small>Wards: ${esc(s.wards || "—")}</small>`,
+        new Date(s.created_at).toLocaleString("en-ZA"),
+        s.status,
+        `R${fund.toLocaleString()}`,
+        `R${spent.toLocaleString()}`,
+        `R${(fund - spent).toLocaleString()}`,
+        esc(resItems),
+        esc(spNames),
+        esc(donors),
+        esc(vols)
+      ];
+    });
+
+    h += `<div class="panel" style="max-width:100%;">
+      <h3>Combined Sponsorship Funding: R${totalFunding.toLocaleString()} · Spent: R${totalSpent.toLocaleString()} · Balance: R${balance.toLocaleString()}</h3>
+      ${table(["Top 10 Donors","Total (R)"], topDonors.map(([n,a]) => [esc(n), a.toLocaleString()]))}
+      ${table(["Top 10 Sponsors","Total (R)"], topSponsors.map(([n,a]) => [esc(n), a.toLocaleString()]))}
+      ${table(["Top 10 Volunteers","Hours"], topVols)}
+      ${table(["Top 10 NPOs","Municipality","Volunteers","Funding (R)"], topNpos.map(([n,m,v,a]) => [esc(n), esc(m), v, a.toLocaleString()]))}
+      ${table(["Top Spenders (encouraged)","Total (R)"], topSpenders.map(([n,a]) => [esc(n), a.toLocaleString()]))}
+      <h3>All Institutions</h3>
+      ${table(["Institution","Municipality / Wards","Registered","Status","Received","Spent","Balance","Resources","Sponsors","Donors","Volunteers"], instRows)}
+    </div>`;
+
+    h += `<form class="panel" onsubmit="add(event,'sponsors')">
+      <h3>Add Sponsor</h3>
+      <label>Sponsor name<input name="name" required></label>
+      <label>Type<select name="type">${opts(["Corporate","Individual","Foundation","Church","Government"])}</select></label>
+      <label>Amount (R)<input name="amount" type="number" min="0" required></label>
+      <label>Date<input name="date" type="date" required></label>
+      <button class="btn btn-primary">Save sponsor</button>
+    </form>`;
+
+    h += `<form class="panel" onsubmit="add(event,'resources')">
+      <h3>Add Resource / Item</h3>
+      <label>Item<input name="item" required></label>
+      <label>Quantity<input name="qty" type="number" min="0" required></label>
+      <label>Unit<input name="unit" placeholder="kg / boxes"></label>
+      <label>Sponsor<input name="sponsor"></label>
+      <label>Received<input name="received" type="date" required></label>
+      <button class="btn btn-primary">Save resource</button>
+    </form>`;
+  }
+
+  // ---- APPROVALS (Approve / Reject / Divert) ----
+  else if (tab === "Approvals") {
+    const list = ok(await db.from("structures").select().order("created_at", { ascending: false }));
+    const rows = list.map(x => {
+      const same = list.filter(s => s.municipality === x.municipality && s.status === "approved" && s.id !== x.id).map(s => s.name);
+      return [
         `<b>${esc(x.name)}</b><br><small>${esc(x.type)} · Reg: ${esc(x.reg_no)}</small>`,
         `${esc(x.address)}<br><small>${esc(x.phone)}</small>`,
-        `<select onchange="adminMoveStructure('${x.id}', this.value)">${muni(x.municipality)}</select>`,
+        `${esc(x.municipality)}<br><small>Wards: ${esc(x.wards || "—")}</small>`,
+        new Date(x.created_at).toLocaleString("en-ZA"),
         esc(x.status),
-        others.length ? `<small>Others here: ${esc(others.join(", "))}</small>` : `<small>—</small>`,
-        `<button class="btn btn-primary" onclick="decideStructure('${x.id}','approved')">Approve</button>
-         <button class="btn btn-outline" onclick="decideStructure('${x.id}','returned')">Return</button>
-         <button class="btn btn-danger" onclick="decideStructure('${x.id}','declined')">Decline</button>`
-      ]);
-    }
+        same.length ? `<small>Others: ${esc(same.join(", "))}</small>` : "—",
+        `
+        <button class="btn btn-primary" onclick="decideStructure('${x.id}','approved')">Approve</button>
+        <button class="btn btn-danger" onclick="adminReject('${x.id}')">Reject</button>
+        <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--forest);font-size:.85rem">Divert</summary>
+          <select id="div-m-${x.id}">${muni(x.municipality)}</select>
+          <input id="div-w-${x.id}" placeholder="New wards (comma)" value="${esc(x.wards || "")}" style="margin-top:4px">
+          <button class="btn btn-outline" style="margin-top:4px" onclick="adminMoveAndDivert('${x.id}', document.getElementById('div-m-${x.id}').value, document.getElementById('div-w-${x.id}').value)">Send diversion</button>
+        </details>`
+      ];
+    });
     h += `<div class="panel" style="max-width:100%;overflow-x:auto;">
-      ${table(["Organisation","Address","Municipality","Status","Same-municipality overlaps","Actions"], rows)}
+      ${table(["Organisation","Address","Municipality / Wards","Registered","Status","Same-municipality overlaps","Actions"], rows)}
     </div>`;
-  } else if (tab === "My roster") {
+  }
+
+  // ---- Other tabs (My roster, Dashboard, T, Needs, Households, Scheduler, Users, Coverage, History) ----
+  else if (tab === "My roster") {
     const s = ok(await db.from("slots").select().eq("volunteer_id", user.id));
     h += `<div class="panel">${grid((d, hr) => s.filter(x => x.day === d && x.hour === hr).map(x => `${esc(x.task)}<br><small>${esc(x.place)}</small>`).join(""))}</div>`;
   } else if (tab === "Dashboard") {
     const [f, d, v, p] = await Promise.all(["donations","distributions","trips","payments"].map(async t => ok(await db.from(t).select())));
     const sum = (a, k) => a.reduce((n, r) => n + Number(r[k] || 0), 0);
-    h += `<div class="panel" style="max-width:100%;">` + table(["Measure","Total"], [
-      ["Parcels",sum(d,"parcels")],
-      ["Families",sum(d,"families")],
-      ["Homeless households",sum(d,"homeless_households")],
-      ["Homeless people",sum(d,"homeless_people")],
-      ["Funds received (R)",sum(f,"amount")],
-      ["Approved payments (R)",sum(p.filter(x => x.status === "Approved"),"amount")]
+    h += `<div class="panel">` + table(["Measure","Total"], [
+      ["Parcels",sum(d,"parcels")],["Families",sum(d,"families")],["Homeless households",sum(d,"homeless_households")],["Homeless people",sum(d,"homeless_people")],["Funds received (R)",sum(f,"amount")],["Approved payments (R)",sum(p.filter(x => x.status === "Approved"),"amount")]
     ]) + `</div>`;
   } else if (T[tab]) {
     const [t, w, cols] = T[tab], pay = t === "payments", rows = ok(await db.from(t).select().order("id", { ascending: false }));
     if (me.role === w || me.role === "admin" || me.platform_admin) {
       h += `<form class="panel" onsubmit="add(event,'${t}')">${cols.map(field).join("")}<button class="btn btn-primary">Save</button></form>`;
     }
-    h += `<div class="panel" style="max-width:100%;overflow-x:auto;">` + table(cols, rows.map(r => cols.map(c => esc(r[c])))) + `</div>`;
+    h += `<div class="panel" style="overflow-x:auto">` + table(cols, rows.map(r => cols.map(c => esc(r[c])))) + `</div>`;
+  } else if (tab === "Needs analysis") {
+    const past = ok(await db.from("needs").select().order("updated_at", { ascending: false }));
+    const last = past[0] || { data: {} };
+    h += `<form class="panel" onsubmit="saveNeeds(event)"><label>Municipality<select name="municipality">${muni(last.municipality || vol?.municipality || area)}</select></label><label>Ward or area<input name="ward" required value="${esc(last.ward)}"></label>${NEEDS.map(n => `<label>${n}<input name="${n}" type="number" min="0" value="${esc(last.data[n])}"></label>`).join("")}<button class="btn btn-primary">Save</button></form>` + table(["Updated","Municipality","Ward","Households"], past.map(x => [new Date(x.updated_at).toLocaleDateString("en-ZA"), esc(x.municipality), esc(x.ward), esc(x.data.Households)]));
+  } else if (tab === "Households") {
+    const list = ok(await db.from("households").select().order("id", { ascending: false }));
+    h += `<form class="panel" onsubmit="addHousehold(event)"><label>Municipality<select name="municipality">${muni(vol?.municipality || area)}</select></label><label>Street address<input name="address" required></label><label><input type="checkbox" name="child_headed" style="display:inline;width:auto"> A minor is heading this household</label><label>Adult contact (18+)<input name="adult_name"></label><label>Phone<input name="phone"></label><button class="btn btn-primary">Save</button></form>` + table(["Address","Contact","Consent","Follow-up"], list.map(x => [esc(x.address), esc(x.child_headed ? "Child-headed" : x.adult_name)+"<br>"+esc(x.phone), x.consent === "Given" ? "Given" : "Pending", x.case_status || "—"]));
   } else if (tab === "Users") {
     const u = ok(await db.from("profiles").select());
-    h += `<div class="panel" style="max-width:100%;overflow-x:auto;">` + table(["Email","Role","Approved"], u.map(x => [
-      esc(x.email),
-      `<select onchange="change('profiles','${x.id}',{role:this.value})">${opts(ROLES, x.role)}</select>`,
-      `<input type="checkbox" ${x.approved ? "checked" : ""} onchange="change('profiles','${x.id}',{approved:this.checked})">`
-    ])) + `</div>`;
+    h += `<div class="panel" style="overflow-x:auto">` + table(["Email","Role","Approved"], u.map(x => [esc(x.email), `<select onchange="change('profiles','${x.id}',{role:this.value})">${opts(ROLES, x.role)}</select>`, `<input type="checkbox" ${x.approved ? "checked" : ""} onchange="change('profiles','${x.id}',{approved:this.checked})">`])) + `</div>`;
+  } else if (tab === "Coverage") {
+    const c = ok(await db.rpc("coverage"));
+    h += `<div class="panel" style="overflow-x:auto">` + table(["Municipality","Structures","Need","Capacity","Flag"], c.map(x => [esc(x.municipality), x.structures, x.need ?? "—", x.capacity, x.flag])) + `</div>`;
+  } else if (tab === "History") {
+    const log = ok(await db.from("audit_log").select().order("id", { ascending: false }).limit(100));
+    h += `<div class="panel" style="overflow-x:auto">` + table(["When","Table","Action"], log.map(x => [new Date(x.at).toLocaleString("en-ZA"), x.table_name, x.action])) + `</div>`;
   }
 
   box.innerHTML = h;
@@ -321,8 +483,7 @@ window.portal = portal;
 
 async function add(e, t) { e.preventDefault(); ok(await db.from(t).insert(values(e.target))); portal(); }
 async function change(t, id, v) { ok(await db.from(t).update(v).eq("id", id)); portal(); }
-window.add = add;
-window.change = change;
+window.add = add; window.change = change;
 
 // Boot
 (async function boot() {
