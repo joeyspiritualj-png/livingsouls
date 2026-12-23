@@ -3,8 +3,8 @@
 // ============================================================
 
 // PASTE YOUR SUPABASE URL AND ANON KEY HERE:
-const URL_ = "https://YOURPROJECT.supabase.co";
-const KEY = "eyJhbGciOi...";
+const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
+const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4";
 // ============================================================
 
 const db = URL_ && !URL_.includes("YOURPROJECT") ? supabase.createClient(URL_, KEY) : null;
