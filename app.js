@@ -1,5 +1,5 @@
 // ============================================================
-// LIVING SOULS — app.js (Executive App Shell, Sidebar, Dashboards)
+// LIVING SOULS — app.js (Admin = Executive visibility, except user scope)
 // ============================================================
 
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
@@ -14,7 +14,8 @@ const opts = (a, sel) => a.map(x => `<option ${x === sel ? "selected" : ""}>${es
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const HOURS = [6,7,8,9];
 const POS = ["Packing","Driver","Distribution","Field coordinator","Operations","Logistics","Finance admin","Accountant","Scheduler","Admin support (from home)"];
-const ROLES = ["volunteer","leads","finance_admin","accountant","operations","logistics","scheduler","donor","admin"];
+const ROLES_ALL = ["volunteer","leads","finance_admin","accountant","operations","logistics","scheduler","donor","admin","platform_admin"];
+const ROLES_FOR_ADMIN = ["volunteer","leads","finance_admin","accountant","operations","logistics","scheduler","donor"];
 
 const muni = sel => {
   if (window.MUNI) return Object.entries(MUNI).map(([p, a]) => `<optgroup label="${p}">${opts(a, sel)}</optgroup>`).join("");
@@ -30,7 +31,7 @@ function fmtDT(iso) { return iso ? new Date(iso).toLocaleString("en-ZA", { dateS
 function monthKey(d) { const x = new Date(d || Date.now()); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}`; }
 function monthLabel(k) { const [y,m] = k.split("-"); return new Date(y, m-1, 1).toLocaleString("en-ZA", { month: "short" }); }
 
-let user, me, vol, activeNav = "dashboard", activeSub = null;
+let user, me, vol, activeNav = "dashboard";
 
 // ================= BOOT & GATE =================
 async function load() {
@@ -43,13 +44,8 @@ async function load() {
   app.classList.add("hidden");
   gate.classList.add("hidden");
 
-  // 1. Not signed in -> public landing
-  if (!user) {
-    pub.classList.remove("hidden");
-    return;
-  }
+  if (!user) { pub.classList.remove("hidden"); return; }
 
-  // Ensure profile row exists
   let pRes = await db.from("profiles").select().eq("id", user.id).maybeSingle();
   if (!pRes.data) {
     await db.from("profiles").insert({ id: user.id, email: user.email });
@@ -57,12 +53,11 @@ async function load() {
   }
   me = pRes.data;
 
-  // 2. Password gate
   if (user.user_metadata?.has_password !== true) {
     gate.classList.remove("hidden");
     $("gateBox").innerHTML = `<div class="auth-wrap">
       <h2>Create your password</h2>
-      <p style="font-size:.92rem;color:var(--muted);margin-top:4px;">Choose a password (min 8 characters) to finish setting up your account.</p>
+      <p style="font-size:.92rem;color:var(--muted);margin-top:4px;">Choose a password (min 8 characters).</p>
       <form onsubmit="setPw(event)">
         <label>New password</label>
         <input id="pw" type="password" minlength="8" required>
@@ -72,25 +67,26 @@ async function load() {
     return;
   }
 
+  try {
+    await db.rpc("claim_invitation");
+    pRes = await db.from("profiles").select().eq("id", user.id).single();
+    me = pRes.data;
+  } catch (_) {}
+
   vol = ok(await db.from("volunteers").select().eq("id", user.id).maybeSingle());
 
-  // 3. Platform Admin bypasses structure requirement
-  if (!me.platform_admin) {
+  if (!me.platform_admin && me.role !== "admin") {
     if (!me.structure_id) {
       gate.classList.remove("hidden");
       await renderChooseStructureGate();
       return;
     }
-
     const st = ok(await db.from("structures").select().eq("id", me.structure_id).single());
-
-    // Applicant diversion response
     if (st.status === "diverted" && st.diversion_status === "pending") {
       gate.classList.remove("hidden");
       $("gateBox").innerHTML = `<div class="auth-wrap">
         <h2>Proposed relocation for ${esc(st.name)}</h2>
-        <p style="margin:10px 0;">The platform admin proposed moving your organisation to:</p>
-        <div style="background:var(--cream);padding:12px;border-radius:8px;font-size:.92rem;">
+        <div style="background:var(--cream);padding:12px;border-radius:8px;font-size:.92rem;margin-top:10px;">
           <div><b>Municipality:</b> ${esc(st.diverted_municipality || "—")}</div>
           <div><b>Wards:</b> ${esc(st.diverted_wards || "—")}</div>
         </div>
@@ -101,28 +97,20 @@ async function load() {
       </div>`;
       return;
     }
-
     if (st.status === "declined") {
       gate.classList.remove("hidden");
-      $("gateBox").innerHTML = `<div class="auth-wrap">
-        <h2>Registration not approved</h2>
+      $("gateBox").innerHTML = `<div class="auth-wrap"><h2>Registration not approved</h2>
         <p style="margin:10px 0;">Reason: ${esc(st.rejection_reason || "Not specified")}</p>
-        <button class="btn btn-danger" onclick="signOut()">Sign out</button>
-      </div>`;
+        <button class="btn btn-danger" onclick="signOut()">Sign out</button></div>`;
       return;
     }
-
     if (st.status !== "approved") {
       gate.classList.remove("hidden");
-      $("gateBox").innerHTML = `<div class="auth-wrap">
-        <h2>Pending approval</h2>
-        <p style="margin:10px 0;">Your organisation <b>${esc(st.name)}</b> is awaiting platform admin approval.</p>
-        <button class="btn btn-danger" onclick="signOut()">Sign out</button>
-      </div>`;
+      $("gateBox").innerHTML = `<div class="auth-wrap"><h2>Pending approval</h2>
+        <p style="margin:10px 0;">Your organisation <b>${esc(st.name)}</b> is awaiting approval.</p>
+        <button class="btn btn-danger" onclick="signOut()">Sign out</button></div>`;
       return;
     }
-
-    // Volunteer onboarding if approved and no volunteer row yet
     if (!vol) {
       gate.classList.remove("hidden");
       renderOnboardGate();
@@ -130,17 +118,14 @@ async function load() {
     }
   }
 
-  // 4. Enter authenticated app shell
   app.classList.remove("hidden");
-  buildSidebar();
-  renderWorkspace();
+  activeNav = "dashboard";
+  await buildSidebar();
+  await renderWorkspace();
 }
 window.load = load;
 
-async function signOut() {
-  await db.auth.signOut();
-  location.reload();
-}
+async function signOut() { await db.auth.signOut(); location.reload(); }
 window.signOut = signOut;
 
 async function setPw(e) {
@@ -178,7 +163,7 @@ async function renderChooseStructureGate() {
       <label>Street address</label><input name="address" required>
       <label>Phone</label><input name="phone" required>
       <label>Municipality</label><select name="municipality">${muni("City of Tshwane")}</select>
-      <label>Wards served</label><input name="wards" placeholder="e.g. Ward 12, Ward 14">
+      <label>Wards served</label><input name="wards">
       <button class="btn btn-primary btn-block" style="margin-top:14px;">Register organisation</button>
     </form>`;
 }
@@ -191,7 +176,7 @@ function renderOnboardGate() {
     <label>SA ID or passport number</label><input name="id_number" required pattern="[A-Za-z0-9]{6,13}">
     <label>Position</label><select name="position">${opts(POS)}</select>
     <label>Municipality</label><select name="municipality">${muni("City of Tshwane")}</select>
-    <label>Availability (pick at least one)</label>
+    <label>Availability</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;">
       ${DAYS.map((d, i) => `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:400;font-size:.82rem;background:var(--cream);padding:5px 9px;border-radius:6px;"><input type="checkbox" class="av" value="${i}-6" style="width:auto;"> ${d} 06H</label>`).join("")}
     </div>
@@ -213,69 +198,77 @@ async function registerVolunteer(e) {
   ok(await db.from("slots").insert(picked.map(([day, hour]) => ({ volunteer_id: user.id, day: Number(day), hour: Number(hour), task: "General", place: "To be assigned" }))));
   load();
 }
-window.join = join;
-window.registerStructure = registerStructure;
-window.registerVolunteer = registerVolunteer;
+window.join = join; window.registerStructure = registerStructure; window.registerVolunteer = registerVolunteer;
 
-// ================= SIDEBAR & NAVIGATION =================
+// ================= SIDEBAR (Admin & Platform Admin share menu) =================
 async function buildSidebar() {
   $("sideEmail").textContent = user.email;
-  $("sideRole").textContent = me.platform_admin ? "Platform Executive Admin" : (me.approved ? me.role.replace("_"," ") : "Pending Role");
+  const isAdmin = me.platform_admin || me.role === "admin";
+  $("sideRole").textContent = me.platform_admin
+    ? "Platform Executive Admin"
+    : (me.role === "admin" ? "Organisation Admin" : (me.approved ? me.role.replace("_"," ") : "Pending Role"));
 
-  const pendingCount = me.platform_admin
+  const pendingCount = isAdmin
     ? (await db.from("structures").select("id").in("status", ["pending", "diverted"])).data?.length || 0
     : 0;
 
   const groups = [];
 
-  if (me.platform_admin) {
+  if (isAdmin) {
     groups.push({
       title: "Executive",
       items: [
-        { id: "dashboard", label: "Executive Dashboard" },
+        { id: "dashboard", label: me.platform_admin ? "Executive Dashboard" : "Admin Dashboard" },
         { id: "approvals", label: "Registrations & Approvals", badge: pendingCount || null },
-        { id: "stakeholders", label: "Stakeholders" },
+        { id: "stakeholders", label: "Stakeholders & Sponsors" },
         { id: "network", label: "NPO & NGO Network" }
       ]
     });
     groups.push({
       title: "Governance",
       items: [
-        { id: "users", label: "Users & Roles" },
+        { id: "users", label: "Users & Invitations" },
         { id: "coverage", label: "Municipal Coverage" },
         { id: "history", label: "Audit Log" }
       ]
     });
-  } else {
     groups.push({
-      title: "My Organisation",
+      title: "Own Organisation",
       items: [
         { id: "org-dashboard", label: "My NPO Dashboard" },
         { id: "roster", label: "My Roster" },
-        { id: "needs", label: "Needs Analysis" }
-      ]
-    });
-    groups.push({
-      title: "Operations",
-      items: [
         { id: "funds", label: "Funds & Donations" },
         { id: "sponsors", label: "Sponsors" },
         { id: "resources", label: "Resources & Stock" },
         { id: "payments", label: "Expenses & Payments" },
         { id: "distributions", label: "Distributions" },
         { id: "vehicles", label: "Vehicles & Trips" },
-        { id: "households", label: "Households & Child Follow-up" }
+        { id: "needs", label: "Needs Analysis" },
+        { id: "households", label: "Households" },
+        { id: "scheduler", label: "Scheduler" },
+        { id: "team", label: "Our Volunteers" }
       ]
     });
-    if (["admin","scheduler"].includes(me.role)) {
+  } else {
+    groups.push({
+      title: "My Workspace",
+      items: [
+        { id: "org-dashboard", label: "My Dashboard" },
+        { id: "roster", label: "My Roster" },
+        { id: "needs", label: "Needs Analysis" }
+      ]
+    });
+    if (["finance_admin","operations","logistics","accountant","scheduler"].includes(me.role)) {
       groups.push({
-        title: "Management",
+        title: "Organisation Operations",
         items: [
-          { id: "scheduler", label: "Scheduler" },
-          { id: "team", label: "Our Volunteers" },
-          { id: "users", label: "Organisation Users" },
-          { id: "coverage", label: "Coverage & Capacity" },
-          { id: "history", label: "Audit Log" }
+          { id: "funds", label: "Funds & Donations" },
+          { id: "sponsors", label: "Sponsors" },
+          { id: "resources", label: "Resources & Stock" },
+          { id: "payments", label: "Expenses & Payments" },
+          { id: "distributions", label: "Distributions" },
+          { id: "vehicles", label: "Vehicles & Trips" },
+          { id: "households", label: "Households" }
         ]
       });
     }
@@ -292,22 +285,18 @@ async function buildSidebar() {
     </div>`).join("");
 }
 
-function navigate(id) {
-  activeNav = id;
-  activeSub = null;
-  buildSidebar();
-  renderWorkspace();
-}
+function navigate(id) { activeNav = id; buildSidebar().then(renderWorkspace); }
 window.navigate = navigate;
 
-// ================= WORKSPACE ROUTER =================
+// ================= ROUTER =================
 async function renderWorkspace() {
   const ws = $("workspace");
+  const isAdmin = me.platform_admin || me.role === "admin";
   const titleMap = {
-    dashboard: "Executive Dashboard",
+    dashboard: me.platform_admin ? "Executive Dashboard" : (isAdmin ? "Admin Dashboard" : "My Dashboard"),
     approvals: "Registrations & Approvals",
     stakeholders: "Stakeholders & Sponsors",
-    network: "NPO / NGO Network",
+    network: "NPO & NGO Network",
     "org-dashboard": "My NPO Dashboard",
     roster: "My Roster",
     needs: "Needs Analysis",
@@ -320,12 +309,12 @@ async function renderWorkspace() {
     households: "Households",
     scheduler: "Scheduler",
     team: "Our Volunteers",
-    users: "Users & Roles",
-    coverage: "Coverage & Capacity",
+    users: "Users & Invitations",
+    coverage: "Municipal Coverage",
     history: "Audit Log"
   };
   $("pageTitle").textContent = titleMap[activeNav] || activeNav;
-  $("topbarMeta").textContent = me.platform_admin ? "Platform-wide read/write" : "Structure portal";
+  $("topbarMeta").textContent = me.platform_admin ? "Platform-wide" : (isAdmin ? "Admin visibility" : "Structure portal");
 
   ws.innerHTML = `<div class="dash-card">Loading...</div>`;
 
@@ -354,111 +343,56 @@ async function renderWorkspace() {
   }
 }
 
-// ================= 1. EXECUTIVE DASHBOARD =================
+// ================= EXECUTIVE DASHBOARD (used by both Platform Admin & Admin) =================
 async function renderExecutiveDashboard(ws) {
-  const [S, P, V, D, Pay, Sp, Res, Sl, Str] = await Promise.all([
+  const [S, V, D, Pay, Sp, Res, Sl] = await Promise.all([
     db.from("structures").select(),
-    db.from("profiles").select(),
     db.from("volunteers").select(),
     db.from("donations").select(),
     db.from("payments").select(),
     db.from("sponsors").select(),
     db.from("resources").select(),
-    db.from("slots").select(),
-    db.from("structures").select("id,status")
+    db.from("slots").select()
   ]);
-
-  const structures = S.data || [];
-  const donations = D.data || [];
-  const payments = Pay.data || [];
-  const sponsors = Sp.data || [];
-  const resources = Res.data || [];
-  const slots = Sl.data || [];
-  const volunteers = V.data || [];
-
-  const totalFunding = donations.reduce((n, r) => n + Number(r.amount || 0), 0)
-                     + sponsors.reduce((n, r) => n + Number(r.amount || 0), 0);
-  const totalSpent = payments.reduce((n, r) => n + Number(r.amount || 0), 0);
+  const structures = S.data || [], volunteers = V.data || [], donations = D.data || [], payments = Pay.data || [], sponsors = Sp.data || [], resources = Res.data || [], slots = Sl.data || [];
+  const totalFunding = donations.reduce((n,r) => n + Number(r.amount||0), 0) + sponsors.reduce((n,r) => n + Number(r.amount||0), 0);
+  const totalSpent = payments.reduce((n,r) => n + Number(r.amount||0), 0);
   const balance = totalFunding - totalSpent;
   const pendingApprovals = structures.filter(s => s.status === "pending" || s.status === "diverted").length;
   const activeNpos = structures.filter(s => s.status === "approved").length;
 
-  // Top Donors
-  const donorAgg = {};
-  donations.forEach(r => { const k = r.donor || "Anonymous"; donorAgg[k] = (donorAgg[k] || 0) + Number(r.amount || 0); });
+  const donorAgg = {}; donations.forEach(r => { const k = r.donor || "Anonymous"; donorAgg[k] = (donorAgg[k] || 0) + Number(r.amount || 0); });
   const topDonors = Object.entries(donorAgg).sort((a,b) => b[1]-a[1]).slice(0, 10);
 
-  // Top Sponsors
-  const sponsorAgg = {};
-  sponsors.forEach(r => { const k = r.name || "Sponsor"; sponsorAgg[k] = (sponsorAgg[k] || 0) + Number(r.amount || 0); });
+  const sponsorAgg = {}; sponsors.forEach(r => { const k = r.name || "Sponsor"; sponsorAgg[k] = (sponsorAgg[k] || 0) + Number(r.amount || 0); });
   const topSponsors = Object.entries(sponsorAgg).sort((a,b) => b[1]-a[1]).slice(0, 10);
 
-  // Top Volunteers by hours
-  const volAgg = {};
-  slots.forEach(s => {
-    const v = volunteers.find(x => x.id === s.volunteer_id);
-    const name = v ? v.name : s.volunteer_id;
-    volAgg[name] = (volAgg[name] || 0) + Number(s.hours || 1);
-  });
+  const volAgg = {}; slots.forEach(s => { const v = volunteers.find(x => x.id === s.volunteer_id); const name = v ? v.name : s.volunteer_id; volAgg[name] = (volAgg[name] || 0) + Number(s.hours || 1); });
   const topVols = Object.entries(volAgg).sort((a,b) => b[1]-a[1]).slice(0, 10);
 
-  // Top NPOs by combined funding + volunteers
   const npoRows = structures.map(s => {
-    const fund = donations.filter(d => d.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0)
-               + sponsors.filter(sp => sp.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0);
-    const spent = payments.filter(p => p.structure_id === s.id).reduce((n, r) => n + Number(r.amount || 0), 0);
-    const vCount = volunteers.filter(v => v.structure_id === s.id).length;
-    return { name: s.name, municipality: s.municipality, status: s.status, fund, spent, balance: fund - spent, vCount, resources: resources.filter(r => r.structure_id === s.id).length };
+    const fund = donations.filter(d => d.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0) + sponsors.filter(sp => sp.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0);
+    const spent = payments.filter(p => p.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0);
+    return { name: s.name, municipality: s.municipality, status: s.status, fund, spent, balance: fund - spent };
   });
   const topNpos = [...npoRows].sort((a,b) => b.fund - a.fund).slice(0, 10);
 
-  // Top Spenders (encouraged)
-  const spenderAgg = {};
-  payments.forEach(p => {
-    const st = structures.find(s => s.id === p.structure_id);
-    const k = st ? st.name : "Unassigned";
-    spenderAgg[k] = (spenderAgg[k] || 0) + Number(p.amount || 0);
-  });
+  const spenderAgg = {}; payments.forEach(p => { const st = structures.find(s => s.id === p.structure_id); const k = st ? st.name : "Unassigned"; spenderAgg[k] = (spenderAgg[k] || 0) + Number(p.amount || 0); });
   const topSpenders = Object.entries(spenderAgg).sort((a,b) => b[1]-a[1]).slice(0, 10);
 
-  // Monthly Cashflow (last 6 months)
-  const months = [];
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`);
-  }
-  const monthlyIn = months.map(m => donations.filter(d => monthKey(d.date) === m).reduce((n, r) => n + Number(r.amount || 0), 0));
-  const monthlyOut = months.map(m => payments.filter(p => monthKey(p.date) === m).reduce((n, r) => n + Number(r.amount || 0), 0));
+  const months = []; const now = new Date();
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`); }
+  const monthlyIn = months.map(m => donations.filter(d => monthKey(d.date) === m).reduce((n,r) => n + Number(r.amount||0), 0));
+  const monthlyOut = months.map(m => payments.filter(p => monthKey(p.date) === m).reduce((n,r) => n + Number(r.amount||0), 0));
   const maxCash = Math.max(...monthlyIn, ...monthlyOut, 100);
 
   ws.innerHTML = `
     <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Combined Funding</div>
-        <div class="kpi-value">${fmtR(totalFunding)}</div>
-        <div class="kpi-sub">Donations + Sponsorships</div>
-      </div>
-      <div class="kpi-card red">
-        <div class="kpi-label">Total Spent</div>
-        <div class="kpi-value">${fmtR(totalSpent)}</div>
-        <div class="kpi-sub">Approved & operational expenses</div>
-      </div>
-      <div class="kpi-card green">
-        <div class="kpi-label">Net Cash Balance</div>
-        <div class="kpi-value">${fmtR(balance)}</div>
-        <div class="kpi-sub">Available across network</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Approved NPOs / NGOs</div>
-        <div class="kpi-value">${activeNpos}</div>
-        <div class="kpi-sub">${pendingApprovals} pending approval</div>
-      </div>
-      <div class="kpi-card green">
-        <div class="kpi-label">Volunteers</div>
-        <div class="kpi-value">${volunteers.length}</div>
-        <div class="kpi-sub">${slots.reduce((n,s) => n + Number(s.hours || 1), 0)} rostered hours</div>
-      </div>
+      <div class="kpi-card"><div class="kpi-label">Combined Funding</div><div class="kpi-value">${fmtR(totalFunding)}</div><div class="kpi-sub">Donations + Sponsorships</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Total Spent</div><div class="kpi-value">${fmtR(totalSpent)}</div><div class="kpi-sub">Approved & operational</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Net Cash Balance</div><div class="kpi-value">${fmtR(balance)}</div><div class="kpi-sub">Available across network</div></div>
+      <div class="kpi-card"><div class="kpi-label">Approved NPOs / NGOs</div><div class="kpi-value">${activeNpos}</div><div class="kpi-sub">${pendingApprovals} pending approval</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Volunteers</div><div class="kpi-value">${volunteers.length}</div><div class="kpi-sub">${slots.reduce((n,s) => n + Number(s.hours || 1), 0)} rostered hours</div></div>
     </div>
 
     <div class="dash-grid">
@@ -532,7 +466,7 @@ async function renderExecutiveDashboard(ws) {
     </div>`;
 }
 
-// ================= 2. APPROVALS (APPROVE / REJECT / DIVERT) =================
+// ================= APPROVALS (Approve / Reject / Divert) =================
 async function renderApprovals(ws) {
   const list = ok(await db.from("structures").select().order("created_at", { ascending: false }));
   const rows = list.map(x => {
@@ -568,9 +502,7 @@ async function renderApprovals(ws) {
     </p>
     <div class="data-table-wrap">
       <table>
-        <thead>
-          <tr><th>Organisation</th><th>Address</th><th>Municipality / Wards</th><th>Registered</th><th>Status</th><th>Actions</th></tr>
-        </thead>
+        <thead><tr><th>Organisation</th><th>Address</th><th>Municipality / Wards</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6">No registrations yet</td></tr>`}</tbody>
       </table>
     </div>
@@ -610,7 +542,7 @@ window.approveStructure = approveStructure;
 window.rejectStructure = rejectStructure;
 window.divertStructure = divertStructure;
 
-// ================= 3. STAKEHOLDERS DIRECTORY =================
+// ================= STAKEHOLDERS, NETWORK, ORG DASH =================
 async function renderStakeholders(ws) {
   const [Sp, D, S] = await Promise.all([
     db.from("sponsors").select().order("date", { ascending: false }),
@@ -623,7 +555,7 @@ async function renderStakeholders(ws) {
   ws.innerHTML = `
     <div class="dash-grid">
       <div class="dash-card span-12">
-        <h3>Sponsors <small>All organisations & sponsorships (read-only executive view)</small></h3>
+        <h3>Sponsors <small>All organisations & sponsorships</small></h3>
         <div class="data-table-wrap">
           <table>
             <thead><tr><th>Sponsor</th><th>Type</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Notes</th></tr></thead>
@@ -641,7 +573,7 @@ async function renderStakeholders(ws) {
         </div>
       </div>
       <div class="dash-card span-12">
-        <h3>Donors & Pledges <small>All donor records</small></h3>
+        <h3>Donors & Pledges</h3>
         <div class="data-table-wrap">
           <table>
             <thead><tr><th>Donor</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Reference</th><th>Status</th></tr></thead>
@@ -661,7 +593,6 @@ async function renderStakeholders(ws) {
     </div>`;
 }
 
-// ================= 4. NPO & NGO NETWORK =================
 async function renderNetwork(ws) {
   const [S, V, D, Pay, Sp, Res] = await Promise.all([
     db.from("structures").select().order("name"),
@@ -674,16 +605,11 @@ async function renderNetwork(ws) {
   const structures = S.data || [], volunteers = V.data || [], donations = D.data || [], payments = Pay.data || [], sponsors = Sp.data || [], resources = Res.data || [];
 
   ws.innerHTML = `<div class="dash-card">
-    <h3>All Organisations, Volunteers & Financial Status <small>Read-only executive network view</small></h3>
-    <p style="font-size:.86rem;color:var(--muted);margin-bottom:14px;">Organisations manage their own donors, sponsors, resources and expenses inside their own portal. This view aggregates everything for the executive.</p>
+    <h3>All Organisations, Volunteers & Financial Status <small>Read-only network view</small></h3>
     <div class="data-table-wrap">
       <table>
         <thead>
-          <tr>
-            <th>Organisation</th><th>Municipality / Wards</th><th>Status</th>
-            <th>Volunteers</th><th>Donors</th><th>Sponsors</th><th>Resources</th>
-            <th>Funding</th><th>Spent</th><th>Balance</th>
-          </tr>
+          <tr><th>Organisation</th><th>Municipality / Wards</th><th>Status</th><th>Volunteers</th><th>Donors</th><th>Sponsors</th><th>Resources</th><th>Funding</th><th>Spent</th><th>Balance</th></tr>
         </thead>
         <tbody>
           ${structures.map(s => {
@@ -691,8 +617,7 @@ async function renderNetwork(ws) {
             const dons = [...new Set(donations.filter(d => d.structure_id === s.id).map(d => d.donor))];
             const sps = sponsors.filter(sp => sp.structure_id === s.id);
             const res = resources.filter(r => r.structure_id === s.id);
-            const fund = donations.filter(d => d.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0)
-                       + sps.reduce((n,r) => n + Number(r.amount||0), 0);
+            const fund = donations.filter(d => d.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0) + sps.reduce((n,r) => n + Number(r.amount||0), 0);
             const spent = payments.filter(p => p.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0);
             return `<tr>
               <td><b>${esc(s.name)}</b><br><small>${esc(s.type)}</small></td>
@@ -713,7 +638,6 @@ async function renderNetwork(ws) {
   </div>`;
 }
 
-// ================= 5. NPO'S OWN PORTAL DASHBOARD =================
 async function renderOrgDashboard(ws) {
   const [D, Pay, Sp, Res, V, Sl] = await Promise.all([
     db.from("donations").select(),
@@ -746,7 +670,7 @@ async function renderOrgDashboard(ws) {
     </div>`;
 }
 
-// ================= SHARED RECORD TAB (Donations, Sponsors, Resources, Dist, Trips) =================
+// ================= RECORD TABS =================
 async function renderRecordTab(ws, tableName, cols, label) {
   const rows = ok(await db.from(tableName).select().order("id", { ascending: false }));
   const typeMap = { amount: "number", qty: "number", parcels: "number", families: "number", homeless_households: "number", homeless_people: "number", petrol: "number", hire: "number", date: "date", received: "date" };
@@ -784,7 +708,6 @@ async function addRecord(e, tableName) {
 }
 window.addRecord = addRecord;
 
-// ================= PAYMENTS (Prepare / Approve) =================
 async function renderPayments(ws) {
   const rows = ok(await db.from("payments").select().order("id", { ascending: false }));
   ws.innerHTML = `
@@ -812,48 +735,127 @@ async function renderPayments(ws) {
               <td>${esc(r.reason || "—")}</td>
               <td>${esc(r.date || "—")}</td>
               <td>${esc(r.status || "Pending")}</td>
-              <td>
-                ${r.status === "Pending" && (me.role === "accountant" || me.role === "admin")
-                  ? `<button class="btn btn-forest btn-sm" onclick="decidePayment(${r.id},'Approved')">Approve</button>
-                     <button class="btn btn-danger btn-sm" onclick="decidePayment(${r.id},'Rejected')">Reject</button>`
-                  : "—"}
-              </td>
+              <td>${r.status === "Pending" && (me.role === "accountant" || me.role === "admin" || me.platform_admin)
+                ? `<button class="btn btn-forest btn-sm" onclick="decidePayment(${r.id},'Approved')">Approve</button>
+                   <button class="btn btn-danger btn-sm" onclick="decidePayment(${r.id},'Rejected')">Reject</button>` : "—"}</td>
             </tr>`).join("") || `<tr><td colspan="6">No payments yet</td></tr>`}
           </tbody>
         </table>
       </div>
     </div>`;
 }
-async function decidePayment(id, status) {
-  ok(await db.from("payments").update({ status, approved_by: user.id }).eq("id", id));
-  renderWorkspace();
-}
+async function decidePayment(id, status) { ok(await db.from("payments").update({ status, approved_by: user.id }).eq("id", id)); renderWorkspace(); }
 window.decidePayment = decidePayment;
 
-// ================= USERS, COVERAGE, HISTORY, TEAM, ROSTER, NEEDS, HOUSEHOLDS, SCHEDULER =================
+// ================= USERS & INVITATIONS =================
 async function renderUsers(ws) {
-  const q = db.from("profiles").select();
-  const u = ok(me.platform_admin ? await q : await q.eq("structure_id", me.structure_id));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Users & Roles</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Email</th><th>Role</th><th>Approved</th><th>Platform Admin</th></tr></thead>
-        <tbody>
-          ${u.map(x => `<tr>
-            <td>${esc(x.email)}</td>
-            <td><select onchange="updateProfile('${x.id}',{role:this.value})">${opts(ROLES, x.role)}</select></td>
-            <td><input type="checkbox" ${x.approved ? "checked" : ""} onchange="updateProfile('${x.id}',{approved:this.checked})" style="width:auto"></td>
-            <td>${x.platform_admin ? "Yes" : "—"}</td>
-          </tr>`).join("")}
-        </tbody>
-      </table>
-    </div>
-  </div>`;
-}
-async function updateProfile(id, patch) { ok(await db.from("profiles").update(patch).eq("id", id)); renderWorkspace(); }
-window.updateProfile = updateProfile;
+  const isPlatform = !!me.platform_admin;
+  const [pRes, iRes] = await Promise.all([
+    db.rpc("list_visible_profiles"),
+    db.rpc("list_invitations")
+  ]);
+  const profiles = pRes.data || [];
+  const invitations = iRes.data || [];
 
+  const inviteRoleOptions = isPlatform ? ROLES_ALL : ROLES_FOR_ADMIN;
+
+  ws.innerHTML = `
+    <div class="dash-card" style="margin-bottom:18px;">
+      <h3>Invite a User</h3>
+      <p style="font-size:.86rem;color:var(--muted);margin-bottom:10px;">
+        ${isPlatform ? "Platform Admin can invite any role including Admin and Platform Admin." : "Organisation Admin can invite operational roles only (not Admin or Platform Admin)."}
+      </p>
+      <form onsubmit="sendInvite(event)">
+        <div class="row2">
+          <div><label>Email</label><input name="email" type="email" required></div>
+          <div><label>Full name</label><input name="full_name" required></div>
+          <div><label>Role</label><select name="role">${opts(inviteRoleOptions, "volunteer")}</select></div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:14px;">Send Invitation</button>
+      </form>
+    </div>
+
+    <div class="dash-card" style="margin-bottom:18px;">
+      <h3>Pending & Sent Invitations</h3>
+      <div class="data-table-wrap">
+        <table>
+          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Sent</th></tr></thead>
+          <tbody>
+            ${invitations.map(x => `<tr>
+              <td>${esc(x.email)}</td>
+              <td>${esc(x.full_name || "—")}</td>
+              <td>${esc(x.role.replace("_"," "))}</td>
+              <td>${esc(x.status)}</td>
+              <td>${fmtDT(x.created_at)}</td>
+            </tr>`).join("") || `<tr><td colspan="5">No invitations yet</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="dash-card">
+      <h3>Users & Roles <small>${isPlatform ? "all profiles" : "your organisation only — platform admins hidden"}</small></h3>
+      <div class="data-table-wrap">
+        <table>
+          <thead><tr><th>Email</th><th>Role</th><th>Approved</th><th>Structure</th></tr></thead>
+          <tbody>
+            ${profiles.map(x => `<tr>
+              <td>${esc(x.email)}</td>
+              <td>
+                ${isPlatform
+                  ? `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_ALL, x.role)}</select>`
+                  : `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_FOR_ADMIN, x.role)}</select>`}
+              </td>
+              <td><input type="checkbox" ${x.approved ? "checked" : ""} onchange="updateUserRole('${x.id}', '${x.role}', this.checked)" style="width:auto"></td>
+              <td>${x.structure_id ? "Assigned" : "—"}</td>
+            </tr>`).join("") || `<tr><td colspan="4">No users visible</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+async function sendInvite(e) {
+  e.preventDefault();
+  const f = values(e.target);
+  const isPlatform = !!me.platform_admin;
+  const role = f.role;
+
+  if (!isPlatform && ["admin","platform_admin"].includes(role)) {
+    return alert("Only Platform Admin can invite Admin or Platform Admin.");
+  }
+
+  try {
+    if (isPlatform) {
+      ok(await db.rpc("invite_user_platform", { p_email: f.email, p_name: f.full_name, p_role: role, p_structure: me.structure_id || null }));
+    } else {
+      ok(await db.rpc("invite_user_structure", { p_email: f.email, p_name: f.full_name, p_role: role }));
+    }
+
+    await fetch("/api/send-invite", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: f.email, full_name: f.full_name, role, structure_name: "" })
+    });
+
+    alert("Invitation sent.");
+    renderWorkspace();
+  } catch (err) {
+    alert("Invite error: " + err.message);
+  }
+}
+window.sendInvite = sendInvite;
+
+async function updateUserRole(id, role, approved) {
+  try {
+    ok(await db.rpc("update_user_role", { uid: id, new_role: role, new_approved: !!approved }));
+    renderWorkspace();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.updateUserRole = updateUserRole;
+
+// ================= OTHER VIEWS =================
 async function renderTeam(ws) {
   const v = ok(await db.from("volunteers").select("*, slots(*)").eq("structure_id", me.structure_id));
   ws.innerHTML = `<div class="dash-card">
@@ -918,12 +920,7 @@ async function renderNeeds(ws) {
     </div>
   </div>`;
 }
-async function saveNeeds(e) {
-  e.preventDefault();
-  const { municipality, ward, ...data } = values(e.target);
-  ok(await db.from("needs").insert({ municipality, ward, data }));
-  renderWorkspace();
-}
+async function saveNeeds(e) { e.preventDefault(); const { municipality, ward, ...data } = values(e.target); ok(await db.from("needs").insert({ municipality, ward, data })); renderWorkspace(); }
 window.saveNeeds = saveNeeds;
 
 async function renderHouseholds(ws) {
@@ -998,7 +995,7 @@ async function renderHistory(ws) {
 
 // ================= BOOT =================
 (async function boot() {
-  if (!db) { $("gateView").classList.remove("hidden"); $("gateBox").innerHTML = `<div class="auth-wrap"><h2>Supabase not configured</h2></div>`; return; }
+  if (!db) return;
   if (window.location.hash.includes("access_token") || window.location.hash.includes("refresh_token")) {
     setTimeout(() => history.replaceState(null, "", window.location.pathname), 800);
   }
