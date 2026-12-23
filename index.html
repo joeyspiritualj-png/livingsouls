@@ -230,7 +230,7 @@ whenDbReady(async () => {
       const { data, error } = await db.auth.signInWithOtp({
         email,
         options: {
-          emailRedirectTo: window.location.origin + "/#account-section",
+          emailRedirectTo: window.location.origin + "/",
           data: { full_name: name, has_password: false }
         }
       });
@@ -304,7 +304,7 @@ whenDbReady(async () => {
 
     try {
       const { error } = await db.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + "/#account-section"
+        redirectTo: window.location.origin + "/",
       });
       if (error) {
         msg.textContent = "Error: " + error.message;
