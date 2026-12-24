@@ -78,12 +78,24 @@
     .msg.ok { color: var(--ok); }
 
     /* AUTHENTICATED APP SHELL */
-    .app-shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+    .app-shell { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
     .sidebar { background: var(--forest); color: #e9f0ec; display: flex; flex-direction: column; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
     .sidebar .logo { color: #fff; margin-bottom: 22px; padding: 0 6px; }
-    .side-group { margin-bottom: 18px; }
-    .side-group-title { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: #9ab8a7; padding: 0 10px; margin-bottom: 6px; font-weight: 700; }
-    .side-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: .9rem; font-weight: 500; color: #dce7e1; margin-bottom: 2px; }
+    .side-group { margin-bottom: 22px; }
+    .side-group-title {
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: #F4C7B3;
+      background: rgba(217, 93, 57, .22);
+      border-left: 3px solid var(--terracotta);
+      padding: 5px 10px;
+      margin: 0 0 8px 0;
+      font-weight: 800;
+      border-radius: 4px;
+      display: block;
+    }
+    .side-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: .9rem; font-weight: 500; color: #dce7e1; margin-bottom: 2px; }
     .side-item:hover { background: rgba(255,255,255,.08); color: #fff; }
     .side-item.active { background: var(--terracotta); color: #fff; font-weight: 600; }
     .side-badge { margin-left: auto; background: rgba(255,255,255,.18); padding: 1px 7px; border-radius: 20px; font-size: .72rem; }
@@ -120,7 +132,7 @@
     .rank-item:last-child { border-bottom: none; }
     .rank-num { width: 22px; height: 22px; border-radius: 50%; background: var(--cream); color: var(--forest); font-weight: 700; font-size: .75rem; display: grid; place-items: center; flex-shrink: 0; }
     .rank-item:nth-child(1) .rank-num { background: var(--terracotta); color: #fff; }
-    .rank-name { flex: 1; font-weight: 500; truncate: ellipsis; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rank-name { flex: 1; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rank-val { font-weight: 700; color: var(--forest); }
 
     .bar-chart { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 10px; }
@@ -142,6 +154,7 @@
     .pill-diverted { background: #e8eefc; color: #264b9e; }
 
     .action-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .period-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
     details.divert-box { margin-top: 6px; font-size: .82rem; }
     details.divert-box summary { cursor: pointer; color: var(--forest); font-weight: 600; }
     .divert-fields { margin-top: 6px; padding: 8px; background: var(--cream); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -271,7 +284,7 @@
   </div>
 </div>
 
-<!-- ================= ONBOARDING / PASSWORD GATE MODAL VIEW ================= -->
+<!-- ================= ONBOARDING / PASSWORD GATE VIEW ================= -->
 <div id="gateView" class="hidden" style="min-height:100vh;display:grid;place-items:center;padding:24px;">
   <div id="gateBox" style="max-width:560px;width:100%;"></div>
 </div>
@@ -281,7 +294,6 @@
 <script src="app.js"></script>
 
 <script>
-// Auth tabs
 document.querySelectorAll(".auth-tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".auth-tab").forEach(t => t.classList.remove("active"));
@@ -340,7 +352,6 @@ whenDbReady(async () => {
     msg.textContent = "Check your email for the reset link."; msg.className = "msg ok";
   });
 
-  // Pledge dropdown
   const sel = document.getElementById("structureSelect");
   try {
     const { data, error } = await db.rpc("list_structures");
