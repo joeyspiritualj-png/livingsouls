@@ -1,5 +1,5 @@
 // ============================================================
-// LIVING SOULS — app.js (Full: Auth, Admin Profile, Trackers, Dashboards)
+// LIVING SOULS — app.js (Audited & patched, full)
 // ============================================================
 
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
@@ -40,9 +40,7 @@ async function load() {
   user = userRes.data.user;
 
   const pub = $("publicView"), app = $("appView"), gate = $("gateView");
-  pub.classList.add("hidden");
-  app.classList.add("hidden");
-  gate.classList.add("hidden");
+  pub.classList.add("hidden"); app.classList.add("hidden"); gate.classList.add("hidden");
 
   if (!user) { pub.classList.remove("hidden"); return; }
 
@@ -59,8 +57,7 @@ async function load() {
       <h2>Create your password</h2>
       <p style="font-size:.92rem;color:var(--muted);margin-top:4px;">Choose a password (min 8 characters).</p>
       <form onsubmit="setPw(event)">
-        <label>New password</label>
-        <input id="pw" type="password" minlength="8" required>
+        <label>New password</label><input id="pw" type="password" minlength="8" required>
         <button class="btn btn-primary btn-block" style="margin-top:16px;">Save password & continue</button>
       </form>
     </div>`;
@@ -73,24 +70,20 @@ async function load() {
     me = pRes.data;
   } catch (_) {}
 
-  // Admin onboarding profile gate (Living Souls staff)
   const isLivingSoulsAdmin = me.platform_admin || me.role === "admin";
   if (isLivingSoulsAdmin && me.admin_profile_completed !== true) {
     gate.classList.remove("hidden");
     $("gateBox").innerHTML = `<form class="auth-wrap" onsubmit="saveAdminProfile(event)">
       <h2>Your administrator profile</h2>
       <p style="font-size:.92rem;color:var(--muted);margin-top:4px;">Complete your Living Souls staff details.</p>
-      <label>Full name</label>
-      <input name="full_name" required value="${esc(user.user_metadata?.full_name || "")}">
-      <label>Phone</label>
-      <input name="admin_phone" required>
+      <label>Full name</label><input name="full_name" required value="${esc(user.user_metadata?.full_name || "")}">
+      <label>Phone</label><input name="admin_phone" required>
       <label>Your role</label>
       <select name="admin_kind" required>
         <option value="platform_admin" ${me.platform_admin ? "selected" : ""}>Platform Admin (Executive)</option>
         <option value="admin" ${!me.platform_admin ? "selected" : ""}>Admin</option>
       </select>
-      <label>Region / Area (optional)</label>
-      <input name="admin_region" placeholder="e.g. Gauteng / National">
+      <label>Region / Area (optional)</label><input name="admin_region" placeholder="e.g. Gauteng / National">
       <button class="btn btn-primary btn-block" style="margin-top:16px;">Save & continue</button>
     </form>`;
     return;
@@ -243,75 +236,57 @@ window.join = join; window.registerStructure = registerStructure; window.registe
 async function buildSidebar() {
   $("sideEmail").textContent = user.email;
   const isAdmin = me.platform_admin || me.role === "admin";
-  $("sideRole").textContent = me.platform_admin
-    ? "Platform Executive Admin"
-    : (me.role === "admin" ? "Organisation Admin" : (me.approved ? me.role.replace("_"," ") : "Pending Role"));
+  $("sideRole").textContent = me.platform_admin ? "Platform Executive Admin" : (me.role === "admin" ? "Organisation Admin" : (me.approved ? me.role.replace("_"," ") : "Pending Role"));
 
   const pendingCount = isAdmin
     ? (await db.from("structures").select("id").in("status", ["pending", "diverted"])).data?.length || 0
     : 0;
 
   const groups = [];
-
   if (isAdmin) {
-    groups.push({
-      title: "Executive",
-      items: [
-        { id: "dashboard", label: me.platform_admin ? "Executive Dashboard" : "Admin Dashboard" },
+    groups.push({ title: "Executive", items: [
+      { id: "dashboard", label: me.platform_admin ? "Executive Dashboard" : "Admin Dashboard" },
+      { id: "trackers", label: "Tracker Management" },
+      { id: "approvals", label: "Registrations & Approvals", badge: pendingCount || null },
+      { id: "stakeholders", label: "Stakeholders & Sponsors" },
+      { id: "network", label: "NPO & NGO Network" }
+    ]});
+    groups.push({ title: "Governance", items: [
+      { id: "users", label: "Users & Invitations" },
+      { id: "coverage", label: "Municipal Coverage" },
+      { id: "history", label: "Audit Log" }
+    ]});
+    groups.push({ title: "Own Organisation", items: [
+      { id: "org-dashboard", label: "My NPO Dashboard" },
+      { id: "roster", label: "My Roster" },
+      { id: "funds", label: "Funds & Donations" },
+      { id: "sponsors", label: "Sponsors" },
+      { id: "resources", label: "Resources & Stock" },
+      { id: "payments", label: "Expenses & Payments" },
+      { id: "distributions", label: "Distributions" },
+      { id: "vehicles", label: "Vehicles & Trips" },
+      { id: "needs", label: "Needs Analysis" },
+      { id: "households", label: "Households" },
+      { id: "scheduler", label: "Scheduler" },
+      { id: "team", label: "Our Volunteers" }
+    ]});
+  } else {
+    groups.push({ title: "My Workspace", items: [
+      { id: "org-dashboard", label: "My Dashboard" },
+      { id: "roster", label: "My Roster" },
+      { id: "needs", label: "Needs Analysis" }
+    ]});
+    if (["finance_admin","operations","logistics","accountant","scheduler"].includes(me.role)) {
+      groups.push({ title: "Organisation Operations", items: [
         { id: "trackers", label: "Tracker Management" },
-        { id: "approvals", label: "Registrations & Approvals", badge: pendingCount || null },
-        { id: "stakeholders", label: "Stakeholders & Sponsors" },
-        { id: "network", label: "NPO & NGO Network" }
-      ]
-    });
-    groups.push({
-      title: "Governance",
-      items: [
-        { id: "users", label: "Users & Invitations" },
-        { id: "coverage", label: "Municipal Coverage" },
-        { id: "history", label: "Audit Log" }
-      ]
-    });
-    groups.push({
-      title: "Own Organisation",
-      items: [
-        { id: "org-dashboard", label: "My NPO Dashboard" },
-        { id: "roster", label: "My Roster" },
         { id: "funds", label: "Funds & Donations" },
         { id: "sponsors", label: "Sponsors" },
         { id: "resources", label: "Resources & Stock" },
         { id: "payments", label: "Expenses & Payments" },
         { id: "distributions", label: "Distributions" },
         { id: "vehicles", label: "Vehicles & Trips" },
-        { id: "needs", label: "Needs Analysis" },
-        { id: "households", label: "Households" },
-        { id: "scheduler", label: "Scheduler" },
-        { id: "team", label: "Our Volunteers" }
-      ]
-    });
-  } else {
-    groups.push({
-      title: "My Workspace",
-      items: [
-        { id: "org-dashboard", label: "My Dashboard" },
-        { id: "roster", label: "My Roster" },
-        { id: "needs", label: "Needs Analysis" }
-      ]
-    });
-    if (["finance_admin","operations","logistics","accountant","scheduler"].includes(me.role)) {
-      groups.push({
-        title: "Organisation Operations",
-        items: [
-          { id: "trackers", label: "Tracker Management" },
-          { id: "funds", label: "Funds & Donations" },
-          { id: "sponsors", label: "Sponsors" },
-          { id: "resources", label: "Resources & Stock" },
-          { id: "payments", label: "Expenses & Payments" },
-          { id: "distributions", label: "Distributions" },
-          { id: "vehicles", label: "Vehicles & Trips" },
-          { id: "households", label: "Households" }
-        ]
-      });
+        { id: "households", label: "Households" }
+      ]});
     }
   }
 
@@ -335,26 +310,14 @@ async function renderWorkspace() {
   const isAdmin = me.platform_admin || me.role === "admin";
   const titleMap = {
     dashboard: me.platform_admin ? "Executive Dashboard" : (isAdmin ? "Admin Dashboard" : "My Dashboard"),
-    trackers: "Tracker Management",
-    "tracker-detail": "Tracker",
-    approvals: "Registrations & Approvals",
-    stakeholders: "Stakeholders & Sponsors",
-    network: "NPO & NGO Network",
-    "org-dashboard": "My NPO Dashboard",
-    roster: "My Roster",
-    needs: "Needs Analysis",
-    funds: "Funds & Donations",
-    sponsors: "Sponsors",
-    resources: "Resources & Stock",
-    payments: "Expenses & Payments",
-    distributions: "Distributions",
-    vehicles: "Vehicles & Trips",
-    households: "Households",
-    scheduler: "Scheduler",
-    team: "Our Volunteers",
-    users: "Users & Invitations",
-    coverage: "Municipal Coverage",
-    history: "Audit Log"
+    trackers: "Tracker Management", "tracker-detail": "Tracker",
+    approvals: "Registrations & Approvals", stakeholders: "Stakeholders & Sponsors",
+    network: "NPO & NGO Network", "org-dashboard": "My NPO Dashboard",
+    roster: "My Roster", needs: "Needs Analysis", funds: "Funds & Donations",
+    sponsors: "Sponsors", resources: "Resources & Stock", payments: "Expenses & Payments",
+    distributions: "Distributions", vehicles: "Vehicles & Trips", households: "Households",
+    scheduler: "Scheduler", team: "Our Volunteers", users: "Users & Invitations",
+    coverage: "Municipal Coverage", history: "Audit Log"
   };
   $("pageTitle").textContent = titleMap[activeNav] || activeNav;
   $("topbarMeta").textContent = me.platform_admin ? "Platform-wide" : (isAdmin ? "Admin visibility" : "Structure portal");
@@ -391,13 +354,8 @@ async function renderWorkspace() {
 // ================= EXECUTIVE DASHBOARD =================
 async function renderExecutiveDashboard(ws) {
   const [S, V, D, Pay, Sp, Res, Sl] = await Promise.all([
-    db.from("structures").select(),
-    db.from("volunteers").select(),
-    db.from("donations").select(),
-    db.from("payments").select(),
-    db.from("sponsors").select(),
-    db.from("resources").select(),
-    db.from("slots").select()
+    db.from("structures").select(), db.from("volunteers").select(), db.from("donations").select(),
+    db.from("payments").select(), db.from("sponsors").select(), db.from("resources").select(), db.from("slots").select()
   ]);
   const structures = S.data || [], volunteers = V.data || [], donations = D.data || [], payments = Pay.data || [], sponsors = Sp.data || [], resources = Res.data || [], slots = Sl.data || [];
   const totalFunding = donations.reduce((n,r) => n + Number(r.amount||0), 0) + sponsors.reduce((n,r) => n + Number(r.amount||0), 0);
@@ -457,52 +415,31 @@ async function renderExecutiveDashboard(ws) {
       <div class="dash-card span-4">
         <h3>Top 10 NPOs <small>by funding</small></h3>
         <ol class="rank-list">
-          ${topNpos.map((x, i) => `
-            <li class="rank-item">
-              <span class="rank-num">${i+1}</span>
-              <span class="rank-name" title="${esc(x.name)}">${esc(x.name)}</span>
-              <span class="rank-val">${fmtR(x.fund)}</span>
-            </li>`).join("") || `<li class="rank-item">No data yet</li>`}
+          ${topNpos.map((x, i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="rank-val">${fmtR(x.fund)}</span></li>`).join("") || `<li class="rank-item">No data yet</li>`}
         </ol>
       </div>
       <div class="dash-card span-4">
         <h3>Top 10 Donors</h3>
-        <ol class="rank-list">
-          ${topDonors.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No donations yet</li>`}
-        </ol>
+        <ol class="rank-list">${topDonors.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No donations yet</li>`}</ol>
       </div>
       <div class="dash-card span-4">
         <h3>Top 10 Sponsors</h3>
-        <ol class="rank-list">
-          ${topSponsors.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No sponsors yet</li>`}
-        </ol>
+        <ol class="rank-list">${topSponsors.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No sponsors yet</li>`}</ol>
       </div>
       <div class="dash-card span-4">
         <h3>Top 10 Volunteers <small>hours</small></h3>
-        <ol class="rank-list">
-          ${topVols.map(([n,h], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${h} hrs</span></li>`).join("") || `<li class="rank-item">No hours logged</li>`}
-        </ol>
+        <ol class="rank-list">${topVols.map(([n,h], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${h} hrs</span></li>`).join("") || `<li class="rank-item">No hours logged</li>`}</ol>
       </div>
       <div class="dash-card span-6">
         <h3>Top Spenders <small>operational impact — encouraged</small></h3>
-        <ol class="rank-list">
-          ${topSpenders.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No payments logged</li>`}
-        </ol>
+        <ol class="rank-list">${topSpenders.map(([n,a], i) => `<li class="rank-item"><span class="rank-num">${i+1}</span><span class="rank-name">${esc(n)}</span><span class="rank-val">${fmtR(a)}</span></li>`).join("") || `<li class="rank-item">No payments logged</li>`}</ol>
       </div>
       <div class="dash-card span-6">
         <h3>Network Financial Snapshot <small>read-only overview</small></h3>
         <div class="data-table-wrap">
           <table>
             <thead><tr><th>Organisation</th><th>Municipality</th><th>Received</th><th>Spent</th><th>Balance</th></tr></thead>
-            <tbody>
-              ${npoRows.map(x => `<tr>
-                <td><b>${esc(x.name)}</b></td>
-                <td>${esc(x.municipality || "—")}</td>
-                <td>${fmtR(x.fund)}</td>
-                <td>${fmtR(x.spent)}</td>
-                <td><b>${fmtR(x.balance)}</b></td>
-              </tr>`).join("") || `<tr><td colspan="5">No organisations registered</td></tr>`}
-            </tbody>
+            <tbody>${npoRows.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.municipality || "—")}</td><td>${fmtR(x.fund)}</td><td>${fmtR(x.spent)}</td><td><b>${fmtR(x.balance)}</b></td></tr>`).join("") || `<tr><td colspan="5">No organisations registered</td></tr>`}</tbody>
           </table>
         </div>
       </div>
@@ -513,58 +450,38 @@ async function renderExecutiveDashboard(ws) {
 async function renderTrackers(ws) {
   const isDrill = me.platform_admin || me.role === "admin";
   const canEdit = ["admin","operations","logistics","finance_admin","accountant","scheduler"].includes(me.role) || me.platform_admin;
-
   const period = window._trackerPeriod || "month";
   const now = new Date();
   let from = new Date(now.getFullYear(), now.getMonth(), 1);
   let to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  if (period === "day")   { from = new Date(now); to = new Date(now); }
-  if (period === "week")  { from = new Date(now); from.setDate(now.getDate() - now.getDay() + 1); to = new Date(from); to.setDate(from.getDate() + 6); }
-  if (period === "3m")    { from = new Date(now); from.setMonth(now.getMonth() - 2); from.setDate(1); to = new Date(now.getFullYear(), now.getMonth() + 1, 0); }
+  if (period === "day") { from = new Date(now); to = new Date(now); }
+  if (period === "week") { from = new Date(now); from.setDate(now.getDate() - now.getDay() + 1); to = new Date(from); to.setDate(from.getDate() + 6); }
+  if (period === "3m") { from = new Date(now); from.setMonth(now.getMonth() - 2); from.setDate(1); to = new Date(now.getFullYear(), now.getMonth() + 1, 0); }
 
   let structures = [];
-  if (isDrill) {
-    const sRes = await db.from("structures").select("id,name,municipality").order("name");
-    structures = sRes.data || [];
-  }
+  if (isDrill) structures = (await db.from("structures").select("id,name,municipality").order("name")).data || [];
   const selectedStructure = window._trackerStructure || "";
 
-  const sumRes = await db.rpc("tracker_summary", {
-    p_structure: selectedStructure || null,
-    p_from: from.toISOString().slice(0,10),
-    p_to: to.toISOString().slice(0,10)
-  });
+  const sumRes = await db.rpc("tracker_summary", { p_structure: selectedStructure || null, p_from: from.toISOString().slice(0,10), p_to: to.toISOString().slice(0,10) });
   const summaries = sumRes.data || [];
-
   const totals = summaries.reduce((acc, r) => {
-    acc.tasksOpen += Number(r.tasks_open || 0);
-    acc.tasksDone += Number(r.tasks_done || 0);
-    acc.deliveries += Number(r.deliveries_count || 0);
-    acc.parcels += Number(r.parcels_total || 0);
-    acc.funding += Number(r.funding_total || 0);
-    acc.resources += Number(r.resources_total || 0);
+    acc.tasksOpen += Number(r.tasks_open || 0); acc.tasksDone += Number(r.tasks_done || 0);
+    acc.deliveries += Number(r.deliveries_count || 0); acc.parcels += Number(r.parcels_total || 0);
+    acc.funding += Number(r.funding_total || 0); acc.resources += Number(r.resources_total || 0);
     return acc;
   }, { tasksOpen: 0, tasksDone: 0, deliveries: 0, parcels: 0, funding: 0, resources: 0 });
 
   ws.innerHTML = `
     <div class="dash-card" style="margin-bottom:16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <div style="font-weight:700;color:var(--forest);">Period</div>
-          <div class="period-row">
-            ${["day","week","month","3m"].map(p =>
-              `<button class="btn ${period===p?'btn-primary':'btn-outline'} btn-sm" onclick="_setTrackerPeriod('${p}')">${p==="3m"?"3 months":p}</button>`
-            ).join("")}
-          </div>
+        <div><div style="font-weight:700;color:var(--forest);">Period</div>
+          <div class="period-row">${["day","week","month","3m"].map(p => `<button class="btn ${period===p?'btn-primary':'btn-outline'} btn-sm" onclick="_setTrackerPeriod('${p}')">${p==="3m"?"3 months":p}</button>`).join("")}</div>
         </div>
-        ${isDrill ? `
-          <div>
-            <div style="font-weight:700;color:var(--forest);">Drill down: structure</div>
-            <select style="min-width:240px" onchange="_setTrackerStructure(this.value)">
-              <option value="">All structures</option>
-              ${structures.map(s => `<option value="${s.id}" ${selectedStructure===s.id?"selected":""}>${esc(s.name)} (${esc(s.municipality||"—")})</option>`).join("")}
-            </select>
-          </div>` : ""}
+        ${isDrill ? `<div><div style="font-weight:700;color:var(--forest);">Drill down: structure</div>
+          <select style="min-width:240px" onchange="_setTrackerStructure(this.value)">
+            <option value="">All structures</option>
+            ${structures.map(s => `<option value="${s.id}" ${selectedStructure===s.id?"selected":""}>${esc(s.name)} (${esc(s.municipality||"—")})</option>`).join("")}
+          </select></div>` : ""}
       </div>
     </div>
 
@@ -579,43 +496,25 @@ async function renderTrackers(ws) {
     <div class="dash-card" style="margin-bottom:18px;">
       <h3>Trackers</h3>
       <div class="data-table-wrap">
-        <table>
-          <thead><tr>
-            <th>Tracker</th><th>Structure</th><th>Status</th>
-            <th>Open</th><th>Done</th><th>Deliveries</th><th>Parcels</th>
-            <th>Funding</th><th>Resources</th><th></th>
-          </tr></thead>
-          <tbody>
-            ${summaries.map(r => `<tr>
-              <td><b>${esc(r.tracker_name)}</b></td>
-              <td>${esc(r.structure_name || "—")}</td>
-              <td><span class="pill pill-${r.status==="completed"?"approved":r.status==="on_hold"?"pending":"diverted"}">${esc(r.status)}</span></td>
-              <td>${r.tasks_open}</td><td>${r.tasks_done}</td>
-              <td>${r.deliveries_count}</td><td>${r.parcels_total}</td>
-              <td>${fmtR(r.funding_total)}</td><td>${r.resources_total}</td>
-              <td><button class="btn btn-outline btn-sm" onclick="_openTracker(${r.tracker_id})">Open</button></td>
-            </tr>`).join("") || `<tr><td colspan="10">No trackers yet</td></tr>`}
-          </tbody>
-        </table>
+        <table><thead><tr><th>Tracker</th><th>Structure</th><th>Status</th><th>Open</th><th>Done</th><th>Deliveries</th><th>Parcels</th><th>Funding</th><th>Resources</th><th></th></tr></thead>
+        <tbody>${summaries.map(r => `<tr>
+          <td><b>${esc(r.tracker_name)}</b></td><td>${esc(r.structure_name || "—")}</td>
+          <td><span class="pill pill-${r.status==="completed"?"approved":r.status==="on_hold"?"pending":"diverted"}">${esc(r.status)}</span></td>
+          <td>${r.tasks_open}</td><td>${r.tasks_done}</td><td>${r.deliveries_count}</td><td>${r.parcels_total}</td>
+          <td>${fmtR(r.funding_total)}</td><td>${r.resources_total}</td>
+          <td><button class="btn btn-outline btn-sm" onclick="_openTracker(${r.tracker_id})">Open</button></td>
+        </tr>`).join("") || `<tr><td colspan="10">No trackers yet</td></tr>`}</tbody></table>
       </div>
     </div>
 
-    ${canEdit ? `
-      <div class="dash-card">
-        <h3>Create Tracker</h3>
-        <form onsubmit="createTracker(event)">
-          <div class="row2">
-            <div><label>Name</label><input name="name" required placeholder="e.g. Christmas 2026 Drive"></div>
-            <div><label>Status</label><select name="status">${opts(["planned","active","on_hold","completed"],"active")}</select></div>
-            <div><label>Start date</label><input name="period_start" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-            <div><label>End date</label><input name="period_end" type="date"></div>
-          </div>
-          <label>Description</label>
-          <input name="description" placeholder="Short purpose of this tracker">
-          <button class="btn btn-primary" style="margin-top:14px;">Create tracker</button>
-        </form>
-      </div>` : ""}
-  `;
+    ${canEdit ? `<div class="dash-card"><h3>Create Tracker</h3>
+      <form onsubmit="createTracker(event)"><div class="row2">
+        <div><label>Name</label><input name="name" required placeholder="e.g. Christmas 2026 Drive"></div>
+        <div><label>Status</label><select name="status">${opts(["planned","active","on_hold","completed"],"active")}</select></div>
+        <div><label>Start date</label><input name="period_start" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
+        <div><label>End date</label><input name="period_end" type="date"></div>
+      </div><label>Description</label><input name="description">
+      <button class="btn btn-primary" style="margin-top:14px;">Create tracker</button></form></div>` : ""}`;
 }
 
 window._setTrackerPeriod = function(p) { window._trackerPeriod = p; renderWorkspace(); };
@@ -623,15 +522,10 @@ window._setTrackerStructure = function(s) { window._trackerStructure = s; render
 window._openTracker = function(id) { window._openTrackerId = id; navigate("tracker-detail"); };
 
 async function createTracker(e) {
-  e.preventDefault();
-  const f = values(e.target);
+  e.preventDefault(); const f = values(e.target);
   ok(await db.from("trackers").insert({
-    name: f.name,
-    status: f.status,
-    period_start: f.period_start,
-    period_end: f.period_end || null,
-    description: f.description || null,
-    structure_id: me.structure_id || null
+    name: f.name, status: f.status, period_start: f.period_start,
+    period_end: f.period_end || null, description: f.description || null, structure_id: me.structure_id || null
   }));
   renderWorkspace();
 }
@@ -640,7 +534,6 @@ window.createTracker = createTracker;
 async function renderTrackerDetail(ws) {
   const id = window._openTrackerId;
   if (!id) return navigate("trackers");
-
   const [tRes, tkRes, dlRes, fnRes, rsRes, vRes] = await Promise.all([
     db.from("trackers").select("*").eq("id", id).single(),
     db.from("tracker_tasks").select().eq("tracker_id", id).order("id", { ascending: false }),
@@ -653,145 +546,83 @@ async function renderTrackerDetail(ws) {
   const tasks = tkRes.data || [], deliveries = dlRes.data || [], funding = fnRes.data || [], resources = rsRes.data || [], vols = vRes.data || [];
 
   ws.innerHTML = `
-    <div class="dash-card" style="margin-bottom:16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div><h3 style="margin:0">${esc(t.name)}</h3>
-        <small style="color:var(--muted)">${esc(t.description || "")}</small></div>
-        <button class="btn btn-outline btn-sm" onclick="navigate('trackers')">← Back</button>
-      </div>
+    <div class="dash-card" style="margin-bottom:16px;"><div style="display:flex;justify-content:space-between;align-items:center;">
+      <div><h3 style="margin:0">${esc(t.name)}</h3><small style="color:var(--muted)">${esc(t.description || "")}</small></div>
+      <button class="btn btn-outline btn-sm" onclick="navigate('trackers')">← Back</button>
+    </div></div>
+
+    <div class="dash-card" style="margin-bottom:16px;"><h3>Add Task</h3>
+      <form onsubmit="addTrackerTask(event)"><div class="row2">
+        <div><label>Title</label><input name="title" required></div>
+        <div><label>Assignee</label><select name="assignee_id"><option value="">Unassigned</option>${vols.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join("")}</select></div>
+        <div><label>Priority</label><select name="priority">${opts(["low","normal","high","urgent"],"normal")}</select></div>
+        <div><label>Status</label><select name="status">${opts(["todo","in_progress","blocked","done"],"todo")}</select></div>
+        <div><label>Due date</label><input name="due_date" type="date"></div>
+      </div><label>Description</label><input name="description">
+      <button class="btn btn-primary" style="margin-top:10px;">Save task</button></form>
+      <div class="data-table-wrap" style="margin-top:16px;"><table><thead><tr><th>Title</th><th>Assignee</th><th>Status</th><th>Priority</th><th>Due</th><th></th></tr></thead>
+        <tbody>${tasks.map(x => `<tr><td><b>${esc(x.title)}</b></td><td>${esc((vols.find(v => v.id === x.assignee_id) || {}).name || "—")}</td><td>${esc(x.status)}</td><td>${esc(x.priority)}</td><td>${esc(x.due_date||"—")}</td><td><button class="btn btn-outline btn-sm" onclick="markTaskDone(${x.id})">Done</button></td></tr>`).join("") || `<tr><td colspan="6">No tasks yet</td></tr>`}</tbody></table></div>
     </div>
 
-    <div class="dash-card" style="margin-bottom:16px;">
-      <h3>Add Task</h3>
-      <form onsubmit="addTrackerTask(event)">
-        <div class="row2">
-          <div><label>Title</label><input name="title" required></div>
-          <div><label>Assignee</label><select name="assignee_id"><option value="">Unassigned</option>${vols.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join("")}</select></div>
-          <div><label>Priority</label><select name="priority">${opts(["low","normal","high","urgent"],"normal")}</select></div>
-          <div><label>Status</label><select name="status">${opts(["todo","in_progress","blocked","done"],"todo")}</select></div>
-          <div><label>Due date</label><input name="due_date" type="date"></div>
-        </div>
-        <label>Description</label><input name="description">
-        <button class="btn btn-primary" style="margin-top:10px;">Save task</button>
-      </form>
-      <div class="data-table-wrap" style="margin-top:16px;">
-        <table><thead><tr><th>Title</th><th>Assignee</th><th>Status</th><th>Priority</th><th>Due</th><th></th></tr></thead>
-          <tbody>${tasks.map(x => `<tr>
-            <td><b>${esc(x.title)}</b></td>
-            <td>${esc((vols.find(v => v.id === x.assignee_id) || {}).name || "—")}</td>
-            <td>${esc(x.status)}</td><td>${esc(x.priority)}</td><td>${esc(x.due_date||"—")}</td>
-            <td><button class="btn btn-outline btn-sm" onclick="markTaskDone(${x.id})">Done</button></td>
-          </tr>`).join("") || `<tr><td colspan="6">No tasks yet</td></tr>`}</tbody></table>
-      </div>
+    <div class="dash-card" style="margin-bottom:16px;"><h3>Deliveries</h3>
+      <form onsubmit="addTrackerDelivery(event)"><div class="row2">
+        <div><label>Site</label><input name="site" required></div>
+        <div><label>Date</label><input name="delivery_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
+        <div><label>Parcels</label><input name="parcels" type="number" min="0" required></div>
+        <div><label>Families</label><input name="families" type="number" min="0"></div>
+        <div><label>Status</label><select name="status">${opts(["planned","in_transit","delivered","failed"],"planned")}</select></div>
+      </div><button class="btn btn-primary" style="margin-top:10px;">Save delivery</button></form>
+      <div class="data-table-wrap" style="margin-top:16px;"><table><thead><tr><th>Date</th><th>Site</th><th>Parcels</th><th>Families</th><th>Status</th></tr></thead>
+        <tbody>${deliveries.map(x => `<tr><td>${esc(x.delivery_date)}</td><td>${esc(x.site)}</td><td>${x.parcels}</td><td>${x.families}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="5">No deliveries yet</td></tr>`}</tbody></table></div>
     </div>
 
-    <div class="dash-card" style="margin-bottom:16px;">
-      <h3>Deliveries</h3>
-      <form onsubmit="addTrackerDelivery(event)">
-        <div class="row2">
-          <div><label>Site</label><input name="site" required></div>
-          <div><label>Date</label><input name="delivery_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-          <div><label>Parcels</label><input name="parcels" type="number" min="0" required></div>
-          <div><label>Families</label><input name="families" type="number" min="0"></div>
-          <div><label>Status</label><select name="status">${opts(["planned","in_transit","delivered","failed"],"planned")}</select></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:10px;">Save delivery</button>
-      </form>
-      <div class="data-table-wrap" style="margin-top:16px;">
-        <table><thead><tr><th>Date</th><th>Site</th><th>Parcels</th><th>Families</th><th>Status</th></tr></thead>
-          <tbody>${deliveries.map(x => `<tr><td>${esc(x.delivery_date)}</td><td>${esc(x.site)}</td><td>${x.parcels}</td><td>${x.families}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="5">No deliveries yet</td></tr>`}</tbody></table>
-      </div>
+    <div class="dash-card" style="margin-bottom:16px;"><h3>Funding</h3>
+      <form onsubmit="addTrackerFunding(event)"><div class="row2">
+        <div><label>Source</label><input name="source_name" required></div>
+        <div><label>Type</label><select name="source_type">${opts(["donor","sponsor","government","other"])}</select></div>
+        <div><label>Amount (R)</label><input name="amount" type="number" min="0" required></div>
+        <div><label>Date</label><input name="received_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
+        <div><label>Status</label><select name="status">${opts(["pledged","confirmed","received","cancelled"],"received")}</select></div>
+      </div><button class="btn btn-primary" style="margin-top:10px;">Save funding</button></form>
+      <div class="data-table-wrap" style="margin-top:16px;"><table><thead><tr><th>Source</th><th>Type</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead>
+        <tbody>${funding.map(x => `<tr><td>${esc(x.source_name)}</td><td>${esc(x.source_type)}</td><td>${fmtR(x.amount)}</td><td>${esc(x.received_date)}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="5">No funding yet</td></tr>`}</tbody></table></div>
     </div>
 
-    <div class="dash-card" style="margin-bottom:16px;">
-      <h3>Funding</h3>
-      <form onsubmit="addTrackerFunding(event)">
-        <div class="row2">
-          <div><label>Source</label><input name="source_name" required></div>
-          <div><label>Type</label><select name="source_type">${opts(["donor","sponsor","government","other"])}</select></div>
-          <div><label>Amount (R)</label><input name="amount" type="number" min="0" required></div>
-          <div><label>Date</label><input name="received_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-          <div><label>Status</label><select name="status">${opts(["pledged","confirmed","received","cancelled"],"received")}</select></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:10px;">Save funding</button>
-      </form>
-      <div class="data-table-wrap" style="margin-top:16px;">
-        <table><thead><tr><th>Source</th><th>Type</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead>
-          <tbody>${funding.map(x => `<tr><td>${esc(x.source_name)}</td><td>${esc(x.source_type)}</td><td>${fmtR(x.amount)}</td><td>${esc(x.received_date)}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="5">No funding yet</td></tr>`}</tbody></table>
-      </div>
-    </div>
-
-    <div class="dash-card">
-      <h3>Resources</h3>
-      <form onsubmit="addTrackerResource(event)">
-        <div class="row2">
-          <div><label>Item</label><input name="item" required></div>
-          <div><label>Qty</label><input name="qty" type="number" min="0" required></div>
-          <div><label>Unit</label><input name="unit" placeholder="kg / boxes"></div>
-          <div><label>Source</label><input name="source_name"></div>
-          <div><label>Date</label><input name="received_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
-          <div><label>Status</label><select name="status">${opts(["planned","in_transit","received","distributed"],"received")}</select></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:10px;">Save resource</button>
-      </form>
-      <div class="data-table-wrap" style="margin-top:16px;">
-        <table><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Source</th><th>Date</th><th>Status</th></tr></thead>
-          <tbody>${resources.map(x => `<tr><td>${esc(x.item)}</td><td>${x.qty}</td><td>${esc(x.unit||"—")}</td><td>${esc(x.source_name||"—")}</td><td>${esc(x.received_date)}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="6">No resources yet</td></tr>`}</tbody></table>
-      </div>
+    <div class="dash-card"><h3>Resources</h3>
+      <form onsubmit="addTrackerResource(event)"><div class="row2">
+        <div><label>Item</label><input name="item" required></div>
+        <div><label>Qty</label><input name="qty" type="number" min="0" required></div>
+        <div><label>Unit</label><input name="unit" placeholder="kg / boxes"></div>
+        <div><label>Source</label><input name="source_name"></div>
+        <div><label>Date</label><input name="received_date" type="date" required value="${new Date().toISOString().slice(0,10)}"></div>
+        <div><label>Status</label><select name="status">${opts(["planned","in_transit","received","distributed"],"received")}</select></div>
+      </div><button class="btn btn-primary" style="margin-top:10px;">Save resource</button></form>
+      <div class="data-table-wrap" style="margin-top:16px;"><table><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Source</th><th>Date</th><th>Status</th></tr></thead>
+        <tbody>${resources.map(x => `<tr><td>${esc(x.item)}</td><td>${x.qty}</td><td>${esc(x.unit||"—")}</td><td>${esc(x.source_name||"—")}</td><td>${esc(x.received_date)}</td><td>${esc(x.status)}</td></tr>`).join("") || `<tr><td colspan="6">No resources yet</td></tr>`}</tbody></table></div>
     </div>`;
 }
 
-async function addTrackerTask(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  ok(await db.from("tracker_tasks").insert({
-    tracker_id: window._openTrackerId,
-    title: f.title, description: f.description || null,
-    assignee_id: f.assignee_id || null, priority: f.priority, status: f.status,
-    due_date: f.due_date || null
-  }));
-  renderWorkspace();
-}
+async function addTrackerTask(e) { e.preventDefault(); const f = values(e.target);
+  ok(await db.from("tracker_tasks").insert({ tracker_id: window._openTrackerId, title: f.title, description: f.description || null, assignee_id: f.assignee_id || null, priority: f.priority, status: f.status, due_date: f.due_date || null }));
+  renderWorkspace(); }
 window.addTrackerTask = addTrackerTask;
 
-async function addTrackerDelivery(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  ok(await db.from("tracker_deliveries").insert({
-    tracker_id: window._openTrackerId, site: f.site, delivery_date: f.delivery_date,
-    parcels: Number(f.parcels || 0), families: Number(f.families || 0), status: f.status
-  }));
-  renderWorkspace();
-}
+async function addTrackerDelivery(e) { e.preventDefault(); const f = values(e.target);
+  ok(await db.from("tracker_deliveries").insert({ tracker_id: window._openTrackerId, site: f.site, delivery_date: f.delivery_date, parcels: Number(f.parcels||0), families: Number(f.families||0), status: f.status }));
+  renderWorkspace(); }
 window.addTrackerDelivery = addTrackerDelivery;
 
-async function addTrackerFunding(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  ok(await db.from("tracker_funding").insert({
-    tracker_id: window._openTrackerId, source_name: f.source_name, source_type: f.source_type,
-    amount: Number(f.amount || 0), received_date: f.received_date, status: f.status
-  }));
-  renderWorkspace();
-}
+async function addTrackerFunding(e) { e.preventDefault(); const f = values(e.target);
+  ok(await db.from("tracker_funding").insert({ tracker_id: window._openTrackerId, source_name: f.source_name, source_type: f.source_type, amount: Number(f.amount||0), received_date: f.received_date, status: f.status }));
+  renderWorkspace(); }
 window.addTrackerFunding = addTrackerFunding;
 
-async function addTrackerResource(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  ok(await db.from("tracker_resources").insert({
-    tracker_id: window._openTrackerId, item: f.item, qty: Number(f.qty || 0),
-    unit: f.unit || null, source_name: f.source_name || null,
-    received_date: f.received_date, status: f.status
-  }));
-  renderWorkspace();
-}
+async function addTrackerResource(e) { e.preventDefault(); const f = values(e.target);
+  ok(await db.from("tracker_resources").insert({ tracker_id: window._openTrackerId, item: f.item, qty: Number(f.qty||0), unit: f.unit || null, source_name: f.source_name || null, received_date: f.received_date, status: f.status }));
+  renderWorkspace(); }
 window.addTrackerResource = addTrackerResource;
 
-async function markTaskDone(id) {
-  ok(await db.from("tracker_tasks").update({ status: "done", completed_at: new Date().toISOString() }).eq("id", id));
-  renderWorkspace();
-}
+async function markTaskDone(id) { ok(await db.from("tracker_tasks").update({ status: "done", completed_at: new Date().toISOString() }).eq("id", id)); renderWorkspace(); }
 window.markTaskDone = markTaskDone;
 
 // ================= APPROVALS =================
@@ -799,181 +630,107 @@ async function renderApprovals(ws) {
   const list = ok(await db.from("structures").select().order("created_at", { ascending: false }));
   const rows = list.map(x => {
     const pillClass = x.status === "approved" ? "pill-approved" : x.status === "pending" ? "pill-pending" : x.status === "declined" ? "pill-declined" : "pill-diverted";
-    return `
-      <tr>
-        <td><b>${esc(x.name)}</b><br><small>${esc(x.type)} · Reg: ${esc(x.reg_no)}</small></td>
-        <td>${esc(x.address)}<br><small>${esc(x.phone)}</small></td>
-        <td><b>${esc(x.municipality || "—")}</b><br><small>Wards: ${esc(x.wards || "—")}</small></td>
-        <td>${fmtDT(x.created_at)}</td>
-        <td><span class="pill ${pillClass}">${esc(x.status)}</span></td>
-        <td>
-          <div class="action-row">
-            <button class="btn btn-primary btn-sm" onclick="approveStructure('${x.id}')">Approve</button>
-            <button class="btn btn-danger btn-sm" onclick="rejectStructure('${x.id}')">Reject</button>
-          </div>
-          <details class="divert-box">
-            <summary>Divert to new municipality / ward</summary>
-            <div class="divert-fields">
-              <select id="div-m-${x.id}">${muni(x.municipality || "")}</select>
-              <input id="div-w-${x.id}" placeholder="New wards (e.g. Ward 5, Ward 9)" value="${esc(x.wards || "")}">
-              <button class="btn btn-forest btn-sm" onclick="divertStructure('${x.id}')">Send diversion proposal</button>
-            </div>
-          </details>
-        </td>
-      </tr>`;
+    return `<tr>
+      <td><b>${esc(x.name)}</b><br><small>${esc(x.type)} · Reg: ${esc(x.reg_no)}</small></td>
+      <td>${esc(x.address)}<br><small>${esc(x.phone)}</small></td>
+      <td><b>${esc(x.municipality || "—")}</b><br><small>Wards: ${esc(x.wards || "—")}</small></td>
+      <td>${fmtDT(x.created_at)}</td>
+      <td><span class="pill ${pillClass}">${esc(x.status)}</span></td>
+      <td><div class="action-row">
+        <button class="btn btn-primary btn-sm" onclick="approveStructure('${x.id}')">Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="rejectStructure('${x.id}')">Reject</button>
+      </div>
+      <details class="divert-box"><summary>Divert to new municipality / ward</summary>
+        <div class="divert-fields">
+          <select id="div-m-${x.id}">${muni(x.municipality || "")}</select>
+          <input id="div-w-${x.id}" placeholder="New wards" value="${esc(x.wards || "")}">
+          <button class="btn btn-forest btn-sm" onclick="divertStructure('${x.id}')">Send diversion proposal</button>
+        </div></details></td></tr>`;
   }).join("");
 
-  ws.innerHTML = `<div class="dash-card">
-    <h3>New Registrations & Municipal Placement</h3>
-    <p style="font-size:.88rem;color:var(--muted);margin-bottom:14px;">
-      Approve directly, reject with reason, or divert the applicant to a different municipality/ward. Diverted applicants receive an email and must accept or decline inside their portal.
-    </p>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Organisation</th><th>Address</th><th>Municipality / Wards</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="6">No registrations yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>New Registrations & Municipal Placement</h3>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:14px;">Approve directly, reject with reason, or divert the applicant to a different municipality/ward.</p>
+    <div class="data-table-wrap"><table>
+      <thead><tr><th>Organisation</th><th>Address</th><th>Municipality / Wards</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6">No registrations yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function approveStructure(id) {
   ok(await db.rpc("decide_structure", { s: id, decision: "approved" }));
-  await fetch("/api/structure-decision", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ structure_id: id, decision: "approved" })
-  });
+  await fetch("/api/structure-decision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structure_id: id, decision: "approved" }) });
   renderWorkspace();
 }
 async function rejectStructure(id) {
   const reason = prompt("Reason for rejection:", "Area already served or incomplete registration details");
   if (reason === null) return;
   ok(await db.rpc("admin_reject_structure", { s: id, reason }));
-  await fetch("/api/structure-decision", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ structure_id: id, decision: "rejected", reason })
-  });
+  await fetch("/api/structure-decision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structure_id: id, decision: "rejected", reason }) });
   renderWorkspace();
 }
 async function divertStructure(id) {
-  const newMuni = $("div-m-" + id)?.value;
-  const newWards = $("div-w-" + id)?.value?.trim();
+  const newMuni = $("div-m-" + id)?.value; const newWards = $("div-w-" + id)?.value?.trim();
   if (!newMuni) return alert("Select a municipality.");
   ok(await db.rpc("admin_divert_structure", { s: id, new_muni: newMuni, new_wards: newWards }));
-  await fetch("/api/structure-decision", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ structure_id: id, decision: "diverted", new_municipality: newMuni, new_wards: newWards })
-  });
+  await fetch("/api/structure-decision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structure_id: id, decision: "diverted", new_municipality: newMuni, new_wards: newWards }) });
   renderWorkspace();
 }
 window.approveStructure = approveStructure; window.rejectStructure = rejectStructure; window.divertStructure = divertStructure;
 
 // ================= STAKEHOLDERS, NETWORK, ORG DASH =================
 async function renderStakeholders(ws) {
-  const [Sp, D, S] = await Promise.all([
-    db.from("sponsors").select().order("date", { ascending: false }),
-    db.from("donations").select().order("date", { ascending: false }),
-    db.from("structures").select()
-  ]);
+  const [Sp, D, S] = await Promise.all([db.from("sponsors").select().order("date", { ascending: false }), db.from("donations").select().order("date", { ascending: false }), db.from("structures").select()]);
   const sponsors = Sp.data || [], donations = D.data || [], structures = S.data || [];
   const sName = id => structures.find(x => x.id === id)?.name || "—";
-
-  ws.innerHTML = `
-    <div class="dash-grid">
-      <div class="dash-card span-12">
-        <h3>Sponsors <small>All organisations & sponsorships</small></h3>
-        <div class="data-table-wrap">
-          <table>
-            <thead><tr><th>Sponsor</th><th>Type</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Notes</th></tr></thead>
-            <tbody>${sponsors.map(x => `<tr>
-              <td><b>${esc(x.name)}</b></td><td>${esc(x.type || "—")}</td><td>${esc(sName(x.structure_id))}</td>
-              <td><b>${fmtR(x.amount)}</b></td><td>${esc(x.date || "—")}</td><td>${esc(x.notes || "—")}</td>
-            </tr>`).join("") || `<tr><td colspan="6">No sponsors recorded yet</td></tr>`}</tbody>
-          </table>
-        </div>
-      </div>
-      <div class="dash-card span-12">
-        <h3>Donors & Pledges</h3>
-        <div class="data-table-wrap">
-          <table>
-            <thead><tr><th>Donor</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Reference</th><th>Status</th></tr></thead>
-            <tbody>${donations.map(x => `<tr>
-              <td><b>${esc(x.donor)}</b></td><td>${esc(sName(x.structure_id))}</td><td><b>${fmtR(x.amount)}</b></td>
-              <td>${esc(x.date || "—")}</td><td>${esc(x.reference || "—")}</td><td>${esc(x.status || "Pending")}</td>
-            </tr>`).join("") || `<tr><td colspan="6">No donors recorded yet</td></tr>`}</tbody>
-          </table>
-        </div>
-      </div>
-    </div>`;
+  ws.innerHTML = `<div class="dash-grid">
+    <div class="dash-card span-12"><h3>Sponsors <small>All organisations & sponsorships</small></h3>
+      <div class="data-table-wrap"><table><thead><tr><th>Sponsor</th><th>Type</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Notes</th></tr></thead>
+        <tbody>${sponsors.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.type || "—")}</td><td>${esc(sName(x.structure_id))}</td><td><b>${fmtR(x.amount)}</b></td><td>${esc(x.date || "—")}</td><td>${esc(x.notes || "—")}</td></tr>`).join("") || `<tr><td colspan="6">No sponsors recorded yet</td></tr>`}</tbody></table></div>
+    </div>
+    <div class="dash-card span-12"><h3>Donors & Pledges</h3>
+      <div class="data-table-wrap"><table><thead><tr><th>Donor</th><th>Organisation</th><th>Amount</th><th>Date</th><th>Reference</th><th>Status</th></tr></thead>
+        <tbody>${donations.map(x => `<tr><td><b>${esc(x.donor)}</b></td><td>${esc(sName(x.structure_id))}</td><td><b>${fmtR(x.amount)}</b></td><td>${esc(x.date || "—")}</td><td>${esc(x.reference || "—")}</td><td>${esc(x.status || "Pending")}</td></tr>`).join("") || `<tr><td colspan="6">No donors recorded yet</td></tr>`}</tbody></table></div>
+    </div></div>`;
 }
 
 async function renderNetwork(ws) {
-  const [S, V, D, Pay, Sp, Res] = await Promise.all([
-    db.from("structures").select().order("name"),
-    db.from("volunteers").select(),
-    db.from("donations").select(),
-    db.from("payments").select(),
-    db.from("sponsors").select(),
-    db.from("resources").select()
-  ]);
+  const [S, V, D, Pay, Sp, Res] = await Promise.all([db.from("structures").select().order("name"), db.from("volunteers").select(), db.from("donations").select(), db.from("payments").select(), db.from("sponsors").select(), db.from("resources").select()]);
   const structures = S.data || [], volunteers = V.data || [], donations = D.data || [], payments = Pay.data || [], sponsors = Sp.data || [], resources = Res.data || [];
-
-  ws.innerHTML = `<div class="dash-card">
-    <h3>All Organisations, Volunteers & Financial Status <small>Read-only network view</small></h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Organisation</th><th>Municipality / Wards</th><th>Status</th><th>Volunteers</th><th>Donors</th><th>Sponsors</th><th>Resources</th><th>Funding</th><th>Spent</th><th>Balance</th></tr></thead>
-        <tbody>
-          ${structures.map(s => {
-            const vols = volunteers.filter(v => v.structure_id === s.id);
-            const dons = [...new Set(donations.filter(d => d.structure_id === s.id).map(d => d.donor))];
-            const sps = sponsors.filter(sp => sp.structure_id === s.id);
-            const res = resources.filter(r => r.structure_id === s.id);
-            const fund = donations.filter(d => d.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0) + sps.reduce((n,r) => n + Number(r.amount||0), 0);
-            const spent = payments.filter(p => p.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0);
-            return `<tr>
-              <td><b>${esc(s.name)}</b><br><small>${esc(s.type)}</small></td>
-              <td>${esc(s.municipality || "—")}<br><small>${esc(s.wards || "—")}</small></td>
-              <td><span class="pill pill-${s.status === "approved" ? "approved" : s.status === "declined" ? "declined" : "pending"}">${esc(s.status)}</span></td>
-              <td>${vols.length ? vols.map(v => esc(v.name)).join(", ") : "—"}</td>
-              <td>${dons.length ? esc(dons.join(", ")) : "—"}</td>
-              <td>${sps.length ? esc(sps.map(x => x.name).join(", ")) : "—"}</td>
-              <td>${res.length ? res.map(r => `${esc(r.item)} (${r.qty})`).join(", ") : "—"}</td>
-              <td>${fmtR(fund)}</td><td>${fmtR(spent)}</td><td><b>${fmtR(fund - spent)}</b></td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="10">No organisations yet</td></tr>`}
-        </tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>All Organisations, Volunteers & Financial Status <small>Read-only network view</small></h3>
+    <div class="data-table-wrap"><table>
+      <thead><tr><th>Organisation</th><th>Municipality / Wards</th><th>Status</th><th>Volunteers</th><th>Donors</th><th>Sponsors</th><th>Resources</th><th>Funding</th><th>Spent</th><th>Balance</th></tr></thead>
+      <tbody>${structures.map(s => {
+        const vols = volunteers.filter(v => v.structure_id === s.id);
+        const dons = [...new Set(donations.filter(d => d.structure_id === s.id).map(d => d.donor))];
+        const sps = sponsors.filter(sp => sp.structure_id === s.id);
+        const res = resources.filter(r => r.structure_id === s.id);
+        const fund = donations.filter(d => d.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0) + sps.reduce((n,r) => n + Number(r.amount||0), 0);
+        const spent = payments.filter(p => p.structure_id === s.id).reduce((n,r) => n + Number(r.amount||0), 0);
+        return `<tr><td><b>${esc(s.name)}</b><br><small>${esc(s.type)}</small></td><td>${esc(s.municipality || "—")}<br><small>${esc(s.wards || "—")}</small></td>
+          <td><span class="pill pill-${s.status === "approved" ? "approved" : s.status === "declined" ? "declined" : "pending"}">${esc(s.status)}</span></td>
+          <td>${vols.length ? vols.map(v => esc(v.name)).join(", ") : "—"}</td><td>${dons.length ? esc(dons.join(", ")) : "—"}</td>
+          <td>${sps.length ? esc(sps.map(x => x.name).join(", ")) : "—"}</td><td>${res.length ? res.map(r => `${esc(r.item)} (${r.qty})`).join(", ") : "—"}</td>
+          <td>${fmtR(fund)}</td><td>${fmtR(spent)}</td><td><b>${fmtR(fund - spent)}</b></td></tr>`;
+      }).join("") || `<tr><td colspan="10">No organisations yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function renderOrgDashboard(ws) {
-  const [D, Pay, Sp, Res, V, Sl] = await Promise.all([
-    db.from("donations").select(), db.from("payments").select(), db.from("sponsors").select(),
-    db.from("resources").select(), db.from("volunteers").select(), db.from("slots").select()
-  ]);
+  const [D, Pay, Sp, Res, V, Sl] = await Promise.all([db.from("donations").select(), db.from("payments").select(), db.from("sponsors").select(), db.from("resources").select(), db.from("volunteers").select(), db.from("slots").select()]);
   const donations = D.data || [], payments = Pay.data || [], sponsors = Sp.data || [], resources = Res.data || [], volunteers = V.data || [], slots = Sl.data || [];
   const fund = donations.reduce((n,r) => n + Number(r.amount||0), 0) + sponsors.reduce((n,r) => n + Number(r.amount||0), 0);
   const spent = payments.reduce((n,r) => n + Number(r.amount||0), 0);
-
-  ws.innerHTML = `
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">Funding Received</div><div class="kpi-value">${fmtR(fund)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Spent</div><div class="kpi-value">${fmtR(spent)}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">Balance</div><div class="kpi-value">${fmtR(fund - spent)}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Volunteers</div><div class="kpi-value">${volunteers.length}</div><div class="kpi-sub">${slots.length} slots</div></div>
-      <div class="kpi-card green"><div class="kpi-label">Resources Logged</div><div class="kpi-value">${resources.length}</div></div>
-    </div>
-    <div class="dash-card">
-      <h3>Quick Actions</h3>
-      <div class="action-row">
-        <button class="btn btn-primary" onclick="navigate('funds')">+ Record Donation</button>
-        <button class="btn btn-forest" onclick="navigate('sponsors')">+ Record Sponsor</button>
-        <button class="btn btn-outline" onclick="navigate('payments')">+ Log Expense</button>
-        <button class="btn btn-outline" onclick="navigate('resources')">+ Add Resource</button>
-      </div>
-    </div>`;
+  ws.innerHTML = `<div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-label">Funding Received</div><div class="kpi-value">${fmtR(fund)}</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Spent</div><div class="kpi-value">${fmtR(spent)}</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Balance</div><div class="kpi-value">${fmtR(fund - spent)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Volunteers</div><div class="kpi-value">${volunteers.length}</div><div class="kpi-sub">${slots.length} slots</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Resources Logged</div><div class="kpi-value">${resources.length}</div></div>
+  </div>
+  <div class="dash-card"><h3>Quick Actions</h3><div class="action-row">
+    <button class="btn btn-primary" onclick="navigate('funds')">+ Record Donation</button>
+    <button class="btn btn-forest" onclick="navigate('sponsors')">+ Record Sponsor</button>
+    <button class="btn btn-outline" onclick="navigate('payments')">+ Log Expense</button>
+    <button class="btn btn-outline" onclick="navigate('resources')">+ Add Resource</button>
+  </div></div>`;
 }
 
 // ================= RECORD TABS =================
@@ -986,23 +743,12 @@ async function renderRecordTab(ws, tableName, cols, label) {
     return `<label>${c.replace(/_/g," ")}</label><input name="${c}" type="${typeMap[c] || "text"}" required>`;
   }).join("");
 
-  ws.innerHTML = `
-    <div class="dash-card" style="margin-bottom:18px;">
-      <h3>Add ${label}</h3>
-      <form onsubmit="addRecord(event,'${tableName}')">
-        <div class="row2">${fieldsHtml}</div>
-        <button class="btn btn-primary" style="margin-top:14px;">Save ${label}</button>
-      </form>
-    </div>
-    <div class="dash-card">
-      <h3>${label} Records</h3>
-      <div class="data-table-wrap">
-        <table>
-          <thead><tr>${cols.map(c => `<th>${c.replace(/_/g," ")}</th>`).join("")}</tr></thead>
-          <tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c] ?? "—")}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}">No records yet</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>`;
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;"><h3>Add ${label}</h3>
+    <form onsubmit="addRecord(event,'${tableName}')"><div class="row2">${fieldsHtml}</div>
+    <button class="btn btn-primary" style="margin-top:14px;">Save ${label}</button></form></div>
+    <div class="dash-card"><h3>${label} Records</h3><div class="data-table-wrap"><table>
+      <thead><tr>${cols.map(c => `<th>${c.replace(/_/g," ")}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c] ?? "—")}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}">No records yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function addRecord(e, tableName) { e.preventDefault(); ok(await db.from(tableName).insert(values(e.target))); renderWorkspace(); }
@@ -1010,34 +756,19 @@ window.addRecord = addRecord;
 
 async function renderPayments(ws) {
   const rows = ok(await db.from("payments").select().order("id", { ascending: false }));
-  ws.innerHTML = `
-    <div class="dash-card" style="margin-bottom:18px;">
-      <h3>Prepare Payment</h3>
-      <form onsubmit="addRecord(event,'payments')">
-        <div class="row2">
-          <div><label>Payee</label><input name="payee" required></div>
-          <div><label>Amount (R)</label><input name="amount" type="number" min="1" required></div>
-          <div><label>Reason</label><input name="reason" required></div>
-          <div><label>Date</label><input name="date" type="date" required></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:14px;">Submit Payment</button>
-      </form>
-    </div>
-    <div class="dash-card">
-      <h3>Payments & Approvals</h3>
-      <div class="data-table-wrap">
-        <table>
-          <thead><tr><th>Payee</th><th>Amount</th><th>Reason</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${rows.map(r => `<tr>
-            <td>${esc(r.payee)}</td><td><b>${fmtR(r.amount)}</b></td><td>${esc(r.reason || "—")}</td>
-            <td>${esc(r.date || "—")}</td><td>${esc(r.status || "Pending")}</td>
-            <td>${r.status === "Pending" && (me.role === "accountant" || me.role === "admin" || me.platform_admin)
-              ? `<button class="btn btn-forest btn-sm" onclick="decidePayment(${r.id},'Approved')">Approve</button>
-                 <button class="btn btn-danger btn-sm" onclick="decidePayment(${r.id},'Rejected')">Reject</button>` : "—"}</td>
-          </tr>`).join("") || `<tr><td colspan="6">No payments yet</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>`;
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;"><h3>Prepare Payment</h3>
+    <form onsubmit="addRecord(event,'payments')"><div class="row2">
+      <div><label>Payee</label><input name="payee" required></div>
+      <div><label>Amount (R)</label><input name="amount" type="number" min="1" required></div>
+      <div><label>Reason</label><input name="reason" required></div>
+      <div><label>Date</label><input name="date" type="date" required></div>
+    </div><button class="btn btn-primary" style="margin-top:14px;">Submit Payment</button></form></div>
+    <div class="dash-card"><h3>Payments & Approvals</h3><div class="data-table-wrap"><table>
+      <thead><tr><th>Payee</th><th>Amount</th><th>Reason</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.payee)}</td><td><b>${fmtR(r.amount)}</b></td><td>${esc(r.reason || "—")}</td><td>${esc(r.date || "—")}</td><td>${esc(r.status || "Pending")}</td>
+        <td>${r.status === "Pending" && (me.role === "accountant" || me.role === "admin" || me.platform_admin)
+          ? `<button class="btn btn-forest btn-sm" onclick="decidePayment(${r.id},'Approved')">Approve</button>
+             <button class="btn btn-danger btn-sm" onclick="decidePayment(${r.id},'Rejected')">Reject</button>` : "—"}</td></tr>`).join("") || `<tr><td colspan="6">No payments yet</td></tr>`}</tbody></table></div></div>`;
 }
 async function decidePayment(id, status) { ok(await db.from("payments").update({ status, approved_by: user.id }).eq("id", id)); renderWorkspace(); }
 window.decidePayment = decidePayment;
@@ -1045,137 +776,87 @@ window.decidePayment = decidePayment;
 // ================= USERS & INVITATIONS =================
 async function renderUsers(ws) {
   const isPlatform = !!me.platform_admin;
-  const [pRes, iRes] = await Promise.all([
-    db.rpc("list_visible_profiles"),
-    db.rpc("list_invitations")
-  ]);
+  const [pRes, iRes] = await Promise.all([db.rpc("list_visible_profiles"), db.rpc("list_invitations")]);
   const profiles = pRes.data || [];
   const invitations = iRes.data || [];
-
   const inviteRoleOptions = isPlatform ? ROLES_ALL : ROLES_FOR_ADMIN;
 
   ws.innerHTML = `
-    <div class="dash-card" style="margin-bottom:18px;">
-      <h3>Invite a User</h3>
+    <div class="dash-card" style="margin-bottom:18px;"><h3>Invite a User</h3>
       <p style="font-size:.86rem;color:var(--muted);margin-bottom:10px;">
         ${isPlatform ? "Platform Admin can invite any role including Admin and Platform Admin." : "Organisation Admin can invite operational roles only (not Admin or Platform Admin)."}
       </p>
-      <form onsubmit="sendInvite(event)">
-        <div class="row2">
-          <div><label>Email</label><input name="email" type="email" required></div>
-          <div><label>Full name</label><input name="full_name" required></div>
-          <div><label>Role</label><select name="role">${opts(inviteRoleOptions, "volunteer")}</select></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:14px;">Send Invitation</button>
-      </form>
-    </div>
+      <form onsubmit="sendInvite(event)"><div class="row2">
+        <div><label>Email</label><input name="email" type="email" required></div>
+        <div><label>Full name</label><input name="full_name" required></div>
+        <div><label>Role</label><select name="role">${opts(inviteRoleOptions, "volunteer")}</select></div>
+      </div><button class="btn btn-primary" style="margin-top:14px;">Send Invitation</button></form></div>
 
-    <div class="dash-card" style="margin-bottom:18px;">
-      <h3>Pending & Sent Invitations</h3>
-      <div class="data-table-wrap">
-        <table>
-          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Sent</th></tr></thead>
-          <tbody>${invitations.map(x => `<tr>
-            <td>${esc(x.email)}</td><td>${esc(x.full_name || "—")}</td><td>${esc(x.role.replace("_"," "))}</td>
-            <td>${esc(x.status)}</td><td>${fmtDT(x.created_at)}</td>
-          </tr>`).join("") || `<tr><td colspan="5">No invitations yet</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>
+    <div class="dash-card" style="margin-bottom:18px;"><h3>Pending & Sent Invitations</h3>
+      <div class="data-table-wrap"><table>
+        <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th><th>Sent</th><th></th></tr></thead>
+        <tbody>${invitations.map(x => `<tr>
+          <td>${esc(x.email)}</td><td>${esc(x.full_name || "—")}</td><td>${esc(x.role.replace("_"," "))}</td>
+          <td>${esc(x.status)}</td><td>${fmtDT(x.created_at)}</td>
+          <td>${["pending","sent"].includes(x.status)
+            ? `<button class="btn btn-danger btn-sm" onclick="deleteInvitation(${x.id})">Delete</button>` : "—"}</td>
+        </tr>`).join("") || `<tr><td colspan="6">No invitations yet</td></tr>`}</tbody></table></div></div>
 
-    <div class="dash-card">
-      <h3>Users & Roles <small>${isPlatform ? "all profiles" : "your organisation only — platform admins hidden"}</small></h3>
-      <div class="data-table-wrap">
-        <table>
-          <thead><tr><th>Email</th><th>Role</th><th>Approved</th><th>Structure</th></tr></thead>
-          <tbody>${profiles.map(x => `<tr>
-            <td>${esc(x.email)}</td>
-            <td>${isPlatform
-              ? `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_ALL, x.role)}</select>`
-              : `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_FOR_ADMIN, x.role)}</select>`}</td>
-            <td><input type="checkbox" ${x.approved ? "checked" : ""} onchange="updateUserRole('${x.id}', '${x.role}', this.checked)" style="width:auto"></td>
-            <td>${x.structure_id ? "Assigned" : "—"}</td>
-          </tr>`).join("") || `<tr><td colspan="4">No users visible</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>`;
+    <div class="dash-card"><h3>Users & Roles <small>${isPlatform ? "all profiles" : "your organisation only — platform admins hidden"}</small></h3>
+      <div class="data-table-wrap"><table>
+        <thead><tr><th>Email</th><th>Role</th><th>Approved</th><th>Structure</th></tr></thead>
+        <tbody>${profiles.map(x => `<tr>
+          <td>${esc(x.email)}</td>
+          <td>${isPlatform
+            ? `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_ALL, x.role)}</select>`
+            : `<select onchange="updateUserRole('${x.id}', this.value, ${x.approved})">${opts(ROLES_FOR_ADMIN, x.role)}</select>`}</td>
+          <td><input type="checkbox" ${x.approved ? "checked" : ""} onchange="updateUserRole('${x.id}', '${x.role}', this.checked)" style="width:auto"></td>
+          <td>${x.structure_id ? "Assigned" : "—"}</td>
+        </tr>`).join("") || `<tr><td colspan="4">No users visible</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function sendInvite(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  const isPlatform = !!me.platform_admin;
-  const role = f.role;
-
-  if (!isPlatform && ["admin","platform_admin"].includes(role)) {
-    return alert("Only Platform Admin can invite Admin or Platform Admin.");
-  }
-
+  e.preventDefault(); const f = values(e.target); const isPlatform = !!me.platform_admin; const role = f.role;
+  if (!isPlatform && ["admin","platform_admin"].includes(role)) return alert("Only Platform Admin can invite Admin or Platform Admin.");
   try {
-    if (isPlatform) {
-      ok(await db.rpc("invite_user_platform", {
-        p_email: f.email, p_name: f.full_name, p_role: role,
-        p_structure: me.structure_id || null
-      }));
-    } else {
-      ok(await db.rpc("invite_user_structure", {
-        p_email: f.email, p_name: f.full_name, p_role: role
-      }));
-    }
+    if (isPlatform) ok(await db.rpc("invite_user_platform", { p_email: f.email, p_name: f.full_name, p_role: role, p_structure: me.structure_id || null }));
+    else ok(await db.rpc("invite_user_structure", { p_email: f.email, p_name: f.full_name, p_role: role }));
 
-    const r = await fetch("/api/send-invite", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: f.email, full_name: f.full_name, role, structure_name: "" })
-    });
+    const r = await fetch("/api/send-invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: f.email, full_name: f.full_name, role, structure_name: "" }) });
     const out = await r.json().catch(() => ({}));
     if (!r.ok) alert("Invite saved to DB, but email failed: " + (out.error || r.status));
     else alert("Invitation saved and email sent to " + f.email);
     renderWorkspace();
-  } catch (err) {
-    alert("Invite error: " + err.message);
-  }
+  } catch (err) { alert("Invite error: " + err.message); }
 }
 window.sendInvite = sendInvite;
 
 async function updateUserRole(id, role, approved) {
-  try {
-    ok(await db.rpc("update_user_role", { uid: id, new_role: role, new_approved: !!approved }));
-    renderWorkspace();
-  } catch (err) {
-    alert(err.message);
-  }
+  try { ok(await db.rpc("update_user_role", { uid: id, new_role: role, new_approved: !!approved })); renderWorkspace(); }
+  catch (err) { alert(err.message); }
 }
 window.updateUserRole = updateUserRole;
+
+async function deleteInvitation(id) {
+  if (!confirm("Delete this pending invitation?")) return;
+  try { ok(await db.rpc("delete_invitation", { inv_id: id })); renderWorkspace(); }
+  catch (err) { alert("Delete failed: " + err.message); }
+}
+window.deleteInvitation = deleteInvitation;
 
 // ================= OTHER VIEWS =================
 async function renderTeam(ws) {
   const v = ok(await db.from("volunteers").select("*, slots(*)").eq("structure_id", me.structure_id));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Our Volunteers</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Name</th><th>Position</th><th>Municipality</th><th>Email</th><th>Slots</th></tr></thead>
-        <tbody>${v.map(x => `<tr>
-          <td><b>${esc(x.name)}</b></td><td>${esc(x.position || "—")}</td><td>${esc(x.municipality || "—")}</td>
-          <td>${esc(x.email || "—")}</td><td>${(x.slots || []).length}</td>
-        </tr>`).join("") || `<tr><td colspan="5">No volunteers yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>Our Volunteers</h3><div class="data-table-wrap"><table>
+    <thead><tr><th>Name</th><th>Position</th><th>Municipality</th><th>Email</th><th>Slots</th></tr></thead>
+    <tbody>${v.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.position || "—")}</td><td>${esc(x.municipality || "—")}</td><td>${esc(x.email || "—")}</td><td>${(x.slots || []).length}</td></tr>`).join("") || `<tr><td colspan="5">No volunteers yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function renderRoster(ws) {
   const s = ok(await db.from("slots").select().eq("volunteer_id", user.id));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>My Weekly Roster</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Day</th><th>Hour</th><th>Task</th><th>Place</th></tr></thead>
-        <tbody>${s.map(x => `<tr><td>${DAYS[x.day] || x.day}</td><td>${hh(x.hour)}</td><td>${esc(x.task || "General")}</td><td>${esc(x.place || "To be assigned")}</td></tr>`).join("") || `<tr><td colspan="4">No shifts assigned yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>My Weekly Roster</h3><div class="data-table-wrap"><table>
+    <thead><tr><th>Day</th><th>Hour</th><th>Task</th><th>Place</th></tr></thead>
+    <tbody>${s.map(x => `<tr><td>${DAYS[x.day] || x.day}</td><td>${hh(x.hour)}</td><td>${esc(x.task || "General")}</td><td>${esc(x.place || "To be assigned")}</td></tr>`).join("") || `<tr><td colspan="4">No shifts assigned yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 const NEEDS = ["Households","Families","Individuals","Child-headed households","Elderly-headed households","Age 0 to 5","Primary school","Secondary school","School leavers","Adults","60 and over","Homeless","Living with disability","Unemployed adults","No income or grant","Family parcels","Street packs","Baby food packs","Special diets","Children's clothing","Adult clothing","Shoes","Blankets","School uniforms","School shoes","Stationery packs","School meals","No water","No cooking facilities","No electricity","Need shelter","Hygiene packs","Health or social work referrals"];
@@ -1183,97 +864,68 @@ const NEEDS = ["Households","Families","Individuals","Child-headed households","
 async function renderNeeds(ws) {
   const past = ok(await db.from("needs").select().order("updated_at", { ascending: false }));
   const last = past[0] || { data: {} };
-  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;">
-    <h3>Save Needs Analysis</h3>
-    <form onsubmit="saveNeeds(event)">
-      <div class="row2">
-        <div><label>Municipality</label><select name="municipality">${muni(last.municipality || vol?.municipality || "City of Tshwane")}</select></div>
-        <div><label>Ward / Area</label><input name="ward" required value="${esc(last.ward || "")}"></div>
-      </div>
-      <div class="row2" style="margin-top:10px;">
-        ${NEEDS.map(n => `<div><label>${n}</label><input name="${n}" type="number" min="0" value="${esc(last.data[n] ?? "")}"></div>`).join("")}
-      </div>
-      <button class="btn btn-primary" style="margin-top:14px;">Save Needs</button>
-    </form>
-  </div>
-  <div class="dash-card">
-    <h3>History</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Updated</th><th>Municipality</th><th>Ward</th><th>Households</th></tr></thead>
-        <tbody>${past.map(x => `<tr><td>${fmtDT(x.updated_at)}</td><td>${esc(x.municipality)}</td><td>${esc(x.ward)}</td><td>${esc(x.data.Households || "—")}</td></tr>`).join("") || `<tr><td colspan="4">No entries yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;"><h3>Save Needs Analysis</h3>
+    <form onsubmit="saveNeeds(event)"><div class="row2">
+      <div><label>Municipality</label><select name="municipality">${muni(last.municipality || vol?.municipality || "City of Tshwane")}</select></div>
+      <div><label>Ward / Area</label><input name="ward" required value="${esc(last.ward || "")}"></div>
+    </div><div class="row2" style="margin-top:10px;">
+      ${NEEDS.map(n => `<div><label>${n}</label><input name="${n}" type="number" min="0" value="${esc(last.data[n] ?? "")}"></div>`).join("")}
+    </div><button class="btn btn-primary" style="margin-top:14px;">Save Needs</button></form></div>
+    <div class="dash-card"><h3>History</h3><div class="data-table-wrap"><table>
+      <thead><tr><th>Updated</th><th>Municipality</th><th>Ward</th><th>Households</th></tr></thead>
+      <tbody>${past.map(x => `<tr><td>${fmtDT(x.updated_at)}</td><td>${esc(x.municipality)}</td><td>${esc(x.ward)}</td><td>${esc(x.data.Households || "—")}</td></tr>`).join("") || `<tr><td colspan="4">No entries yet</td></tr>`}</tbody></table></div></div>`;
 }
 async function saveNeeds(e) { e.preventDefault(); const { municipality, ward, ...data } = values(e.target); ok(await db.from("needs").insert({ municipality, ward, data })); renderWorkspace(); }
 window.saveNeeds = saveNeeds;
 
 async function renderHouseholds(ws) {
   const list = ok(await db.from("households").select().order("id", { ascending: false }));
-  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;">
-    <h3>Record Household</h3>
-    <form onsubmit="addRecord(event,'households')">
-      <div class="row2">
-        <div><label>Municipality</label><select name="municipality">${muni(vol?.municipality || "City of Tshwane")}</select></div>
-        <div><label>Street address</label><input name="address" required></div>
-        <div><label>Adult contact (18+)</label><input name="adult_name"></div>
-        <div><label>Phone</label><input name="phone"></div>
-      </div>
-      <button class="btn btn-primary" style="margin-top:14px;">Save Household</button>
-    </form>
-  </div>
-  <div class="dash-card">
-    <h3>Households</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Address</th><th>Contact</th><th>Child-headed</th><th>Consent</th><th>Follow-up</th></tr></thead>
-        <tbody>${list.map(x => `<tr><td>${esc(x.address)}</td><td>${esc(x.adult_name || "—")}<br><small>${esc(x.phone || "")}</small></td><td>${x.child_headed ? "Yes" : "No"}</td><td>${esc(x.consent || "Pending")}</td><td>${esc(x.case_status || "—")}</td></tr>`).join("") || `<tr><td colspan="5">No households yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:18px;"><h3>Record Household</h3>
+    <form onsubmit="addRecord(event,'households')"><div class="row2">
+      <div><label>Municipality</label><select name="municipality">${muni(vol?.municipality || "City of Tshwane")}</select></div>
+      <div><label>Street address</label><input name="address" required></div>
+      <div><label>Adult contact (18+)</label><input name="adult_name"></div>
+      <div><label>Phone</label><input name="phone"></div>
+    </div><button class="btn btn-primary" style="margin-top:14px;">Save Household</button></form></div>
+    <div class="dash-card"><h3>Households</h3><div class="data-table-wrap"><table>
+      <thead><tr><th>Address</th><th>Contact</th><th>Child-headed</th><th>Consent</th><th>Follow-up</th></tr></thead>
+      <tbody>${list.map(x => `<tr><td>${esc(x.address)}</td><td>${esc(x.adult_name || "—")}<br><small>${esc(x.phone || "")}</small></td><td>${x.child_headed ? "Yes" : "No"}</td><td>${esc(x.consent || "Pending")}</td><td>${esc(x.case_status || "—")}</td></tr>`).join("") || `<tr><td colspan="5">No households yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function renderScheduler(ws) {
   const v = ok(await db.from("volunteers").select("*, slots(*)").eq("structure_id", me.structure_id));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Scheduler — Volunteers & Shifts</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Volunteer</th><th>Position</th><th>Shifts</th></tr></thead>
-        <tbody>${v.map(p => `<tr>
-          <td><b>${esc(p.name)}</b></td><td>${esc(p.position || "—")}</td>
-          <td>${(p.slots || []).map(s => `${DAYS[s.day] || s.day} ${hh(s.hour)} (${esc(s.task || "General")})`).join("<br>") || "—"}</td>
-        </tr>`).join("") || `<tr><td colspan="3">No volunteers</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:16px;"><h3>Add Slot</h3>
+    <form onsubmit="addSlot(event)"><div class="row2">
+      <div><label>Volunteer</label><select name="volunteer"><option value="">Choose</option>${v.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
+      <div><label>Day</label><select name="day">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join("")}</select></div>
+      <div><label>Hour</label><select name="hour">${HOURS.map(h => `<option value="${h}">${hh(h)}</option>`).join("")}</select></div>
+      <div><label>Task</label><input name="task" placeholder="Packing / Driver / Distribution"></div>
+      <div><label>Place</label><input name="place" placeholder="Site / centre name"></div>
+    </div><button class="btn btn-primary" style="margin-top:14px;">Add slot</button></form></div>
+    <div class="dash-card"><h3>Scheduler — Volunteers & Shifts</h3><div class="data-table-wrap"><table>
+      <thead><tr><th>Volunteer</th><th>Position</th><th>Shifts</th></tr></thead>
+      <tbody>${v.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.position || "—")}</td><td>${(p.slots || []).map(s => `${DAYS[s.day] || s.day} ${hh(s.hour)} (${esc(s.task || "General")}, ${esc(s.place || "—")})`).join("<br>") || "—"}</td></tr>`).join("") || `<tr><td colspan="3">No volunteers</td></tr>`}</tbody></table></div></div>`;
 }
+async function addSlot(e) {
+  e.preventDefault(); const f = values(e.target);
+  if (!f.volunteer) return alert("Choose a volunteer.");
+  try { ok(await db.rpc("add_volunteer_slot", { p_volunteer: f.volunteer, p_day: Number(f.day), p_hour: Number(f.hour), p_task: f.task || "General", p_place: f.place || "To be assigned" })); renderWorkspace(); }
+  catch (err) { alert("Add slot failed: " + err.message); }
+}
+window.addSlot = addSlot;
 
 async function renderCoverage(ws) {
   const c = ok(await db.rpc("coverage"));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Municipal Coverage</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Municipality</th><th>Structures</th><th>Need</th><th>Capacity</th><th>Flag</th></tr></thead>
-        <tbody>${c.map(x => `<tr><td>${esc(x.municipality)}</td><td>${x.structures}</td><td>${x.need ?? "—"}</td><td>${x.capacity ?? "—"}</td><td>${esc(x.flag)}</td></tr>`).join("") || `<tr><td colspan="5">No coverage data</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>Municipal Coverage</h3><div class="data-table-wrap"><table>
+    <thead><tr><th>Municipality</th><th>Structures</th><th>Need</th><th>Capacity</th><th>Flag</th></tr></thead>
+    <tbody>${c.map(x => `<tr><td>${esc(x.municipality)}</td><td>${x.structures}</td><td>${x.need ?? "—"}</td><td>${x.capacity ?? "—"}</td><td>${esc(x.flag)}</td></tr>`).join("") || `<tr><td colspan="5">No coverage data</td></tr>`}</tbody></table></div></div>`;
 }
 
 async function renderHistory(ws) {
   const log = ok(await db.from("audit_log").select().order("id", { ascending: false }).limit(150));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Audit Log</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Timestamp</th><th>Table</th><th>Action</th></tr></thead>
-        <tbody>${log.map(x => `<tr><td>${fmtDT(x.at)}</td><td>${esc(x.table_name)}</td><td>${esc(x.action)}</td></tr>`).join("") || `<tr><td colspan="3">No audit entries yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
+  ws.innerHTML = `<div class="dash-card"><h3>Audit Log</h3><div class="data-table-wrap"><table>
+    <thead><tr><th>Timestamp</th><th>Table</th><th>Action</th></tr></thead>
+    <tbody>${log.map(x => `<tr><td>${fmtDT(x.at)}</td><td>${esc(x.table_name)}</td><td>${esc(x.action)}</td></tr>`).join("") || `<tr><td colspan="3">No audit entries yet</td></tr>`}</tbody></table></div></div>`;
 }
 
 // ================= BOOT =================
