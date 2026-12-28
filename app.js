@@ -1,9 +1,9 @@
 // ============================================================
-// LIVING SOULS — app.js
+// LIVING SOULS — app.js (Full: Municipality Intelligence + Data Import)
 // ============================================================
 
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
-const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRqcWRvbHNpY2JjaG1qa2hxc2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODQ4NzUsImV4cCI6MjExMzA2MDg3NX0.aqTQFis1u27TCI6z7BCkV6geHQ_PS4GUeuDctKfQap4"; // <-- KEEP YOUR FULL SUPABASE ANON KEY HERE
+const KEY = "eyJhbGciOi..."; // <-- PASTE YOUR FULL SUPABASE ANON KEY
 
 const db = URL_ && !URL_.includes("YOURPROJECT") ? supabase.createClient(URL_, KEY) : null;
 window.db = db;
@@ -27,6 +27,7 @@ const values = f => Object.fromEntries(new FormData(f));
 const hh = h => String(h).padStart(2, "0") + "H00";
 function fmtR(n) { return "R " + Number(n || 0).toLocaleString("en-ZA", { maximumFractionDigits: 0 }); }
 function fmtN(n) { return Number(n || 0).toLocaleString("en-ZA"); }
+function fmtPct(n) { return n == null || n === "" ? "—" : (Number(n)*100).toFixed(1) + "%"; }
 function fmtDT(iso) { return iso ? new Date(iso).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" }) : "—"; }
 function monthKey(d) { const x = new Date(d || Date.now()); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}`; }
 function monthLabel(k) { const [y,m] = k.split("-"); return new Date(y, m-1, 1).toLocaleString("en-ZA", { month: "short" }); }
@@ -38,6 +39,7 @@ async function load() {
   if (!db) return;
   const userRes = await db.auth.getUser();
   user = userRes.data.user;
+
   const pub = $("publicView"), app = $("appView"), gate = $("gateView");
   pub.classList.add("hidden"); app.classList.add("hidden"); gate.classList.add("hidden");
   if (!user) { pub.classList.remove("hidden"); return; }
@@ -52,6 +54,7 @@ async function load() {
   if (user.user_metadata?.has_password !== true) {
     gate.classList.remove("hidden");
     $("gateBox").innerHTML = `<div class="auth-wrap"><h2>Create your password</h2>
+      <p style="font-size:.92rem;color:var(--muted);margin-top:4px;">Choose a password (min 8 characters).</p>
       <form onsubmit="setPw(event)"><label>New password</label>
         <input id="pw" type="password" minlength="8" required>
         <button class="btn btn-primary btn-block" style="margin-top:16px;">Save password & continue</button></form></div>`;
@@ -87,12 +90,12 @@ async function load() {
     if (st.status === "diverted" && st.diversion_status === "pending") {
       gate.classList.remove("hidden");
       $("gateBox").innerHTML = `<div class="auth-wrap"><h2>Proposed relocation for ${esc(st.name)}</h2>
-        <div style="background:var(--cream);padding:12px;border-radius:8px;margin-top:10px;">
+        <div style="background:var(--cream);padding:12px;border-radius:8px;font-size:.92rem;margin-top:10px;">
           <div><b>Municipality:</b> ${esc(st.diverted_municipality || "—")}</div>
           <div><b>Wards:</b> ${esc(st.diverted_wards || "—")}</div>
         </div>
         <div style="display:flex;gap:10px;margin-top:16px;">
-          <button class="btn btn-primary" onclick="respondDiversion('${st.id}', true)">Accept</button>
+          <button class="btn btn-primary" onclick="respondDiversion('${st.id}', true)">Accept relocation</button>
           <button class="btn btn-danger" onclick="respondDiversion('${st.id}', false)">Decline</button>
         </div></div>`;
       return;
@@ -227,7 +230,8 @@ async function buildSidebar() {
     groups.push({ title: "Governance", items: [
       { id: "users", label: "Users & Invitations" },
       { id: "coverage", label: "Municipal Coverage" },
-      { id: "history", label: "Audit Log" }
+      { id: "history", label: "Audit Log" },
+      ...(me.platform_admin ? [{ id: "data-import", label: "Data Import" }] : [])
     ]});
     groups.push({ title: "Own Organisation", items: [
       { id: "org-dashboard", label: "My NPO Dashboard" },
@@ -285,6 +289,7 @@ async function renderWorkspace() {
     approvals: "Registrations & Approvals", stakeholders: "Stakeholders & Sponsors",
     network: "NPO & NGO Network", municipalities: "Municipalities",
     "municipality-detail": "Municipality Detail",
+    "data-import": "Data Import",
     "org-dashboard": "My NPO Dashboard", roster: "My Roster", needs: "Needs Analysis",
     funds: "Funds & Donations", sponsors: "Sponsors", resources: "Resources & Stock",
     payments: "Expenses & Payments", distributions: "Distributions",
@@ -304,6 +309,7 @@ async function renderWorkspace() {
     else if (activeNav === "network") await renderNetwork(ws);
     else if (activeNav === "municipalities") await renderMunicipalities(ws);
     else if (activeNav === "municipality-detail") await renderMunicipalityDetail(ws);
+    else if (activeNav === "data-import") await renderDataImport(ws);
     else if (activeNav === "org-dashboard") await renderOrgDashboard(ws);
     else if (activeNav === "roster") await renderRoster(ws);
     else if (activeNav === "needs") await renderNeeds(ws);
@@ -324,243 +330,566 @@ async function renderWorkspace() {
   }
 }
 
-// ================= MUNICIPALITIES =================
+// ================= CSV HELPER =================
+function parseCsv(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { headers: [], rows: [] };
+  const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+  const rows = lines.slice(1).map(line => {
+    // naive CSV split — handles most quoted values
+    const cells = [];
+    let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') inQ = !inQ;
+      else if (ch === "," && !inQ) { cells.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+    cells.push(cur.trim());
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = cells[i] ?? "");
+    return obj;
+  });
+  return { headers, rows };
+}
+
+// Map CSV headers (case-insensitive, trimmed) to DB field names
+const HEADER_MAP = {
+  master: {
+    "Province": "province",
+    "District / metro": "district",
+    "Municipality": "name",
+    "MDB code": "mdb_code",
+    "Type": "type"
+  },
+  demographics: {
+    "MDB code": "mdb_code",
+    "Year": "year",
+    "Population": "population",
+    "Under 15": "under_15",
+    "Age 15-64": "age_15_64",
+    "Over 65": "over_65",
+    "Dependency ratio": "dependency_ratio",
+    "Males per 100 females": "males_per_100_females",
+    "Growth per year": "growth_per_year",
+    "Unemployment": "unemployment",
+    "Youth unemployment": "youth_unemployment",
+    "No schooling": "no_schooling",
+    "Matric": "matric",
+    "Higher education": "higher_education",
+    "Households": "households",
+    "Avg household size": "avg_household_size",
+    "Female-headed households": "female_headed_households",
+    "Formal dwellings": "formal_dwellings",
+    "Housing owned": "housing_owned",
+    "Flush toilet (sewerage)": "flush_toilet",
+    "Weekly refuse removal": "weekly_refuse_removal",
+    "Piped water inside": "piped_water_inside",
+    "Electricity for lighting": "electricity_for_lighting"
+  },
+  financials: {
+    "MDB code": "mdb_code",
+    "Financial year": "financial_year",
+    "Audit outcome": "audit_outcome",
+    "Property rates": "property_rates",
+    "Service charges": "service_charges",
+    "Investment revenue": "investment_revenue",
+    "Transfers - operational": "transfers_operational",
+    "Other own revenue": "other_own_revenue",
+    "Total revenue (excl. capital transfers)": "total_revenue",
+    "Employee costs": "employee_costs",
+    "Councillor remuneration": "councillor_remuneration",
+    "Depreciation": "depreciation",
+    "Finance charges": "finance_charges",
+    "Bulk purchases & inventory": "bulk_purchases",
+    "Transfers & subsidies": "transfers_subsidies",
+    "Other expenditure": "other_expenditure",
+    "Total expenditure": "total_expenditure",
+    "Surplus / (deficit)": "surplus_deficit",
+    "Capital transfers (monetary)": "capital_transfers_monetary",
+    "Capital expenditure": "capital_expenditure",
+    "Current assets": "current_assets",
+    "Non-current assets": "non_current_assets",
+    "Current liabilities": "current_liabilities",
+    "Non-current liabilities": "non_current_liabilities",
+    "Community wealth / equity": "community_wealth",
+    "Cash at year end": "cash_at_year_end",
+    "Unauthorised expenditure": "unauthorised_expenditure",
+    "Irregular expenditure": "irregular_expenditure",
+    "Fruitless & wasteful expenditure": "fruitless_wasteful_expenditure"
+  },
+  contacts: {
+    "MDB code": "mdb_code",
+    "Postal address": "postal_address",
+    "Physical address": "physical_address",
+    "Telephone": "telephone",
+    "Website": "website",
+    "Service delivery (phone": "service_phone",
+    "email)": "service_email",
+    "Accounts (phone": "accounts_phone",
+    "email)2": "accounts_email",
+    "Source": "source_url"
+  },
+  management: {
+    "MDB code": "mdb_code",
+    "Executive mayor": "executive_mayor",
+    "Party": "mayor_party",
+    "Deputy mayor": "deputy_mayor",
+    "Speaker": "speaker",
+    "Municipal manager (source)": "municipal_manager",
+    "Status / notes": "status_notes"
+  },
+  overview: {
+    "MDB code": "mdb_code",
+    "Area (km²)": "area_km2",
+    "Cities / towns": "cities_towns",
+    "Main economic sectors": "main_sectors",
+    "Demographic data": "demographic_source",
+    "Source page": "source_url"
+  }
+};
+
+function mapRows(rows, mapping) {
+  return rows.map(r => {
+    const out = {};
+    Object.entries(mapping).forEach(([csvKey, dbKey]) => {
+      if (r[csvKey] !== undefined) out[dbKey] = r[csvKey];
+    });
+    // also try lowercased key match
+    Object.keys(r).forEach(k => {
+      const hit = Object.entries(mapping).find(([ck]) => ck.toLowerCase() === k.toLowerCase());
+      if (hit) out[hit[1]] = r[k];
+    });
+    return out;
+  }).filter(o => Object.values(o).some(v => v !== "" && v !== null && v !== undefined));
+}
+
+// ================= DATA IMPORT =================
+async function renderDataImport(ws) {
+  if (!me.platform_admin) {
+    ws.innerHTML = `<div class="dash-card"><h3>Not allowed</h3><p>Only Platform Admin can import municipality data.</p></div>`;
+    return;
+  }
+
+  ws.innerHTML = `
+    <div class="dash-card" style="margin-bottom:16px;">
+      <h3>Upload Municipality Data</h3>
+      <p style="font-size:.9rem;color:var(--muted);margin-bottom:12px;">
+        Convert each Excel sheet to CSV (File → Save As → CSV in Excel), then upload. The system maps headers automatically to the matching database columns.
+      </p>
+      <div class="row2">
+        <div>
+          <label>1. Master list (name, province, type, district, mdb_code)</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'master')">
+          <p style="font-size:.8rem;color:var(--muted);margin-top:4px;">Run this first. Extract unique rows from Demographic + Overview.</p>
+        </div>
+        <div>
+          <label>2. Demographic.xls → CSV</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'demographics')">
+          <p style="font-size:.8rem;color:var(--muted);margin-top:4px;">Census years 2011, 2016, 2022</p>
+        </div>
+        <div>
+          <label>3. Financial.xls → CSV</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'financials')">
+          <p style="font-size:.8rem;color:var(--muted);margin-top:4px;">Financial years 2022/23 – 2024/25</p>
+        </div>
+        <div>
+          <label>4. Contacts.xls → CSV</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'contacts')">
+        </div>
+        <div>
+          <label>5. Management.xls → CSV</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'management')">
+        </div>
+        <div>
+          <label>6. Overview.xls → CSV</label>
+          <input type="file" accept=".csv" onchange="uploadMuniFile(this.files[0], 'overview')">
+        </div>
+      </div>
+      <div id="uploadStatus" style="margin-top:16px;font-size:.9rem;"></div>
+    </div>
+
+    <div class="dash-card">
+      <h3>Current Data Summary</h3>
+      <div id="importSummary">Loading...</div>
+    </div>`;
+
+  // Show current counts
+  try {
+    const [m, d, f, c, mg, o] = await Promise.all([
+      db.from("municipalities").select("id", { count: "exact", head: true }),
+      db.from("municipality_demographics").select("id", { count: "exact", head: true }),
+      db.from("municipality_financials").select("id", { count: "exact", head: true }),
+      db.from("municipality_contacts").select("mdb_code", { count: "exact", head: true }),
+      db.from("municipality_management").select("mdb_code", { count: "exact", head: true }),
+      db.from("municipality_overview").select("mdb_code", { count: "exact", head: true })
+    ]);
+    $("importSummary").innerHTML = `<div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Municipalities (master)</div><div class="kpi-value">${m.count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Demographic rows</div><div class="kpi-value">${d.count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Financial rows</div><div class="kpi-value">${f.count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Contacts</div><div class="kpi-value">${c.count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Management</div><div class="kpi-value">${mg.count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Overview</div><div class="kpi-value">${o.count || 0}</div></div>
+    </div>`;
+  } catch (err) {
+    $("importSummary").innerHTML = `<p>${esc(err.message)}</p>`;
+  }
+}
+
+async function uploadMuniFile(file, kind) {
+  if (!file) return;
+  const status = $("uploadStatus");
+  status.textContent = `Reading ${kind}...`;
+  try {
+    const text = await file.text();
+    const { headers, rows } = parseCsv(text);
+    if (!rows.length) { status.textContent = "No data rows in CSV."; return; }
+
+    status.textContent = `Parsing ${rows.length} rows...`;
+
+    // 1. Always upsert master first if name/mdb present
+    const masterRows = mapRows(rows, HEADER_MAP.master).filter(r => r.mdb_code && r.name);
+    if (masterRows.length) {
+      await db.rpc("muni_upsert_master", { rows: masterRows });
+    }
+
+    // 2. Upsert the actual dataset
+    let result = 0;
+    if (kind === "master") {
+      const mapped = mapRows(rows, HEADER_MAP.master);
+      result = ok(await db.rpc("muni_upsert_master", { rows: mapped }));
+    } else if (kind === "demographics") {
+      const mapped = mapRows(rows, HEADER_MAP.demographics);
+      result = ok(await db.rpc("muni_upsert_demographics", { rows: mapped }));
+    } else if (kind === "financials") {
+      const mapped = mapRows(rows, HEADER_MAP.financials);
+      result = ok(await db.rpc("muni_upsert_financials", { rows: mapped }));
+    } else if (kind === "contacts") {
+      const mapped = mapRows(rows, HEADER_MAP.contacts);
+      result = ok(await db.rpc("muni_upsert_contacts", { rows: mapped }));
+    } else if (kind === "management") {
+      const mapped = mapRows(rows, HEADER_MAP.management);
+      result = ok(await db.rpc("muni_upsert_management", { rows: mapped }));
+    } else if (kind === "overview") {
+      const mapped = mapRows(rows, HEADER_MAP.overview);
+      result = ok(await db.rpc("muni_upsert_overview", { rows: mapped }));
+    }
+
+    status.textContent = `✅ ${kind} imported: ${result} rows. ${masterRows.length ? masterRows.length + " master rows also upserted." : ""}`;
+    status.style.color = "var(--ok)";
+  } catch (err) {
+    status.textContent = "❌ Upload failed: " + err.message;
+    status.style.color = "var(--danger)";
+    console.error(err);
+  }
+}
+window.uploadMuniFile = uploadMuniFile;
+
+// ================= MUNICIPALITIES DASHBOARD =================
 async function renderMunicipalities(ws) {
   const isAdmin = me.platform_admin || me.role === "admin";
   const search = window._muniSearch || "";
   const prov = window._muniProvince || "";
+  const typeF = window._muniType || "";
   const sortBy = window._muniSort || "need_desc";
 
-  const res = await db.from("municipality_coverage").select("*");
+  const res = await db.from("municipality_intel").select("*");
   let rows = res.data || [];
 
-  // Province dropdown
   const provinces = [...new Set(rows.map(r => r.province))].sort();
+  const types = [...new Set(rows.map(r => r.type))].sort();
 
   rows = rows.filter(r => {
     if (prov && r.province !== prov) return false;
+    if (typeF && r.type !== typeF) return false;
     if (search) {
       const q = search.toLowerCase();
-      return (r.municipality || "").toLowerCase().includes(q)
+      return (r.name || "").toLowerCase().includes(q)
           || (r.province || "").toLowerCase().includes(q)
-          || (r.type || "").toLowerCase().includes(q);
+          || (r.district || "").toLowerCase().includes(q)
+          || (r.mdb_code || "").toLowerCase().includes(q);
     }
     return true;
   });
 
-  // Scoring
-  const score = r => (Number(r.low_income_households) * 0.4 + Number(r.unemployed_people) * 0.3 + Number(r.households_no_food_access) * 0.3) / Math.max(Number(r.active_npo_count || 0), 1);
-  if (sortBy === "need_desc") rows.sort((a,b) => score(b) - score(a));
-  if (sortBy === "name") rows.sort((a,b) => (a.municipality || "").localeCompare(b.municipality || ""));
-  if (sortBy === "pop_desc") rows.sort((a,b) => Number(b.total_population) - Number(a.total_population));
-  if (sortBy === "npo_desc") rows.sort((a,b) => Number(b.active_npo_count) - Number(a.active_npo_count));
+  if (sortBy === "need_desc") rows.sort((a,b) => Number(b.need_score || 0) - Number(a.need_score || 0));
+  if (sortBy === "need_asc") rows.sort((a,b) => Number(a.need_score || 0) - Number(b.need_score || 0));
+  if (sortBy === "name") rows.sort((a,b) => (a.name || "").localeCompare(b.name || ""));
+  if (sortBy === "pop_desc") rows.sort((a,b) => Number(b.population || 0) - Number(a.population || 0));
+  if (sortBy === "unemp_desc") rows.sort((a,b) => Number(b.unemployment || 0) - Number(a.unemployment || 0));
+  if (sortBy === "youth_desc") rows.sort((a,b) => Number(b.youth_unemployment || 0) - Number(a.youth_unemployment || 0));
+  if (sortBy === "npo_desc") rows.sort((a,b) => Number(b.active_npo_count || 0) - Number(a.active_npo_count || 0));
 
-  // KPIs
-  const totalPop = rows.reduce((n,r) => n + Number(r.total_population || 0), 0);
-  const totalLowIncome = rows.reduce((n,r) => n + Number(r.low_income_households || 0), 0);
-  const totalUnemployed = rows.reduce((n,r) => n + Number(r.unemployed_people || 0), 0);
-  const totalNoFood = rows.reduce((n,r) => n + Number(r.households_no_food_access || 0), 0);
+  const totalPop = rows.reduce((n,r) => n + Number(r.population || 0), 0);
+  const totalHouseholds = rows.reduce((n,r) => n + Number(r.households || 0), 0);
+  const avgUnemp = rows.filter(r => r.unemployment != null).reduce((n,r) => n + Number(r.unemployment), 0) / Math.max(rows.filter(r => r.unemployment != null).length, 1);
+  const avgYouth = rows.filter(r => r.youth_unemployment != null).reduce((n,r) => n + Number(r.youth_unemployment), 0) / Math.max(rows.filter(r => r.youth_unemployment != null).length, 1);
   const totalNpos = rows.reduce((n,r) => n + Number(r.active_npo_count || 0), 0);
 
   ws.innerHTML = `
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">Total Population</div><div class="kpi-value">${fmtN(totalPop)}</div><div class="kpi-sub">${rows.length} municipalities</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Low-Income Households</div><div class="kpi-value">${fmtN(totalLowIncome)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Unemployed</div><div class="kpi-value">${fmtN(totalUnemployed)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">No Food Access</div><div class="kpi-value">${fmtN(totalNoFood)}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Municipalities Shown</div><div class="kpi-value">${rows.length}</div><div class="kpi-sub">of ${res.data?.length || 0} total</div></div>
+      <div class="kpi-card"><div class="kpi-label">Total Population</div><div class="kpi-value">${fmtN(totalPop)}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Avg Unemployment</div><div class="kpi-value">${(avgUnemp*100).toFixed(1)}%</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Avg Youth Unemployment</div><div class="kpi-value">${(avgYouth*100).toFixed(1)}%</div></div>
       <div class="kpi-card green"><div class="kpi-label">Active NPOs</div><div class="kpi-value">${totalNpos}</div></div>
     </div>
 
     <div class="dash-card" style="margin-bottom:16px;">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
         <div style="flex:1;min-width:220px;"><label>Search</label>
-          <input id="muniSearch" placeholder="Search municipality / province" value="${esc(search)}" oninput="_muniSearch=this.value; renderWorkspace()"></div>
-        <div style="min-width:200px;"><label>Province</label>
+          <input placeholder="Municipality / province / district / mdb" value="${esc(search)}" oninput="_muniSearch=this.value; renderWorkspace()"></div>
+        <div style="min-width:180px;"><label>Province</label>
           <select onchange="_muniProvince=this.value; renderWorkspace()">
             <option value="">All provinces</option>
             ${provinces.map(p => `<option ${prov===p?"selected":""}>${esc(p)}</option>`).join("")}
           </select></div>
+        <div style="min-width:160px;"><label>Type</label>
+          <select onchange="_muniType=this.value; renderWorkspace()">
+            <option value="">All types</option>
+            ${types.map(t => `<option ${typeF===t?"selected":""}>${esc(t)}</option>`).join("")}
+          </select></div>
         <div style="min-width:200px;"><label>Sort by</label>
           <select onchange="_muniSort=this.value; renderWorkspace()">
             <option value="need_desc" ${sortBy==="need_desc"?"selected":""}>Need score (high → low)</option>
+            <option value="need_asc" ${sortBy==="need_asc"?"selected":""}>Need score (low → high)</option>
             <option value="name" ${sortBy==="name"?"selected":""}>Name</option>
             <option value="pop_desc" ${sortBy==="pop_desc"?"selected":""}>Population</option>
+            <option value="unemp_desc" ${sortBy==="unemp_desc"?"selected":""}>Unemployment</option>
+            <option value="youth_desc" ${sortBy==="youth_desc"?"selected":""}>Youth unemployment</option>
             <option value="npo_desc" ${sortBy==="npo_desc"?"selected":""}>Active NPOs</option>
           </select></div>
       </div>
     </div>
 
-    ${isAdmin ? `
-      <div class="dash-card" style="margin-bottom:16px;">
-        <h3>Bulk Upload / Update</h3>
-        <p style="font-size:.88rem;color:var(--muted);margin-bottom:8px;">Upload CSV with columns: name, province, type, district, total_population, low_income_households, unemployed_people, child_headed_households, elderly_households, disability_count, households_without_water, households_without_electricity, households_no_food_access</p>
-        <input type="file" accept=".csv" id="muniCsvInput" onchange="uploadMuniCsv(this.files[0])">
-      </div>` : ""}
-
     <div class="dash-card" style="margin-bottom:16px;">
-      <h3>AI Query &amp; Placement Intelligence</h3>
+      <h3>AI Query Presets</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-        <div style="flex:1;min-width:220px;"><label>Quick preset</label>
+        <div style="flex:1;min-width:240px;">
           <select id="muniQueryPreset">
             <option value="">Choose preset...</option>
-            <option value="top10_need">Top 10 highest-need municipalities</option>
-            <option value="top10_low_income">Top 10 low-income household areas</option>
-            <option value="top10_no_food">Top 10 no food access</option>
-            <option value="under_served">Under-served municipalities (high need, low NPOs)</option>
-            <option value="over_served">Over-served municipalities (low need, many NPOs)</option>
-          </select></div>
+            <option value="top10_need">Top 10 highest need municipalities</option>
+            <option value="top10_unemp">Top 10 unemployment</option>
+            <option value="top10_youth">Top 10 youth unemployment</option>
+            <option value="top10_female">Top 10 female-headed households</option>
+            <option value="no_npo">High need, zero NPO coverage</option>
+            <option value="well_covered">Well covered (3+ NPOs)</option>
+            <option value="bad_audit">Municipalities with irregular/fruitless spend</option>
+            <option value="clean_audit">Clean audits with surplus</option>
+          </select>
+        </div>
         <button class="btn btn-primary" onclick="runMuniQuery()">Run</button>
       </div>
       <div id="muniQueryResult" style="margin-top:14px;"></div>
     </div>
 
     <div class="dash-card">
-      <h3>Municipalities (${rows.length})</h3>
+      <h3>All Municipalities, Metros & Districts (${rows.length})</h3>
       <div class="data-table-wrap">
         <table>
           <thead><tr>
-            <th>Municipality</th><th>Province</th><th>Type</th><th>Population</th>
-            <th>Low-income HH</th><th>Unemployed</th><th>No food access</th>
-            <th>NPOs</th><th>Need score</th><th></th>
+            <th>Municipality</th><th>Type</th><th>Province</th><th>District</th>
+            <th>Population</th><th>Households</th>
+            <th>Unemp.</th><th>Youth Unemp.</th><th>Female-headed</th>
+            <th>Water</th><th>Electricity</th>
+            <th>NPOs</th><th>Need</th><th>Coverage</th><th></th>
           </tr></thead>
           <tbody>
-            ${rows.map(r => {
-              const sc = score(r);
-              return `<tr>
-                <td><b>${esc(r.municipality)}</b>${r.type === "Metro" ? ` <span class="pill pill-approved">Metro</span>` : ""}</td>
-                <td>${esc(r.province)}</td><td>${esc(r.type)}</td>
-                <td>${fmtN(r.total_population)}</td>
-                <td>${fmtN(r.low_income_households)}</td>
-                <td>${fmtN(r.unemployed_people)}</td>
-                <td>${fmtN(r.households_no_food_access)}</td>
-                <td>${r.active_npo_count || 0}</td>
-                <td><b>${sc.toFixed(1)}</b></td>
-                <td><button class="btn btn-outline btn-sm" onclick="_openMuni('${esc(r.municipality)}')">View</button></td>
-              </tr>`;
-            }).join("") || `<tr><td colspan="10">No municipalities found</td></tr>`}
+            ${rows.map(r => `<tr>
+              <td><b>${esc(r.name)}</b><br><small>${esc(r.mdb_code || "")}</small></td>
+              <td>${esc(r.type)}</td>
+              <td>${esc(r.province)}</td>
+              <td>${esc(r.district || "—")}</td>
+              <td>${r.population ? fmtN(r.population) : "—"}</td>
+              <td>${r.households ? fmtN(r.households) : "—"}</td>
+              <td>${fmtPct(r.unemployment)}</td>
+              <td>${fmtPct(r.youth_unemployment)}</td>
+              <td>${fmtPct(r.female_headed_households)}</td>
+              <td>${fmtPct(r.piped_water_inside)}</td>
+              <td>${fmtPct(r.electricity_for_lighting)}</td>
+              <td>${r.active_npo_count || 0}</td>
+              <td><b>${r.need_score != null ? Number(r.need_score).toFixed(3) : "—"}</b></td>
+              <td>${esc(r.coverage_flag || "—")}</td>
+              <td><button class="btn btn-outline btn-sm" onclick="_openMuni('${esc(r.mdb_code)}')">View</button></td>
+            </tr>`).join("") || `<tr><td colspan="15">No municipalities found. Go to Data Import to load data.</td></tr>`}
           </tbody>
         </table>
       </div>
     </div>`;
 }
 
-window._openMuni = function(name) { window._openMuniName = name; navigate("municipality-detail"); };
+window._openMuni = function(mdb) { window._openMuniMdb = mdb; navigate("municipality-detail"); };
 
+// ================= MUNICIPALITY DETAIL =================
 async function renderMunicipalityDetail(ws) {
-  const name = window._openMuniName;
-  if (!name) return navigate("municipalities");
-  const res = await db.from("municipality_coverage").select("*").eq("municipality", name).single();
-  const m = res.data;
-  if (!m) return ws.innerHTML = `<div class="dash-card">Municipality not found</div>`;
+  const mdb = window._openMuniMdb;
+  if (!mdb) return navigate("municipalities");
 
-  const wardsRes = await db.from("municipality_wards").select("*").eq("municipality_id", m.municipality_id).order("ward_number");
-  const wards = wardsRes.data || [];
+  const [intelRes, histDemo, histFin] = await Promise.all([
+    db.from("municipality_intel").select("*").eq("mdb_code", mdb).maybeSingle(),
+    db.from("municipality_demographics").select("*").eq("mdb_code", mdb).order("year"),
+    db.from("municipality_financials").select("*").eq("mdb_code", mdb).order("financial_year")
+  ]);
+  const m = intelRes.data;
+  if (!m) return ws.innerHTML = `<div class="dash-card">Municipality not found.</div>`;
+  const demoHist = histDemo.data || [];
+  const finHist = histFin.data || [];
 
-  const structuresRes = await db.from("structures").select().eq("municipality", name);
+  const structuresRes = await db.from("structures").select().eq("municipality", m.name);
   const structures = structuresRes.data || [];
-
-  const isAdmin = me.platform_admin || me.role === "admin";
-  const sc = (Number(m.low_income_households) * 0.4 + Number(m.unemployed_people) * 0.3 + Number(m.households_no_food_access) * 0.3) / Math.max(Number(m.active_npo_count || 0), 1);
 
   ws.innerHTML = `
     <div style="margin-bottom:12px;">
       <button class="btn btn-outline btn-sm" onclick="navigate('municipalities')">← All municipalities</button>
     </div>
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">Population</div><div class="kpi-value">${fmtN(m.total_population)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Low-Income Households</div><div class="kpi-value">${fmtN(m.low_income_households)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">Unemployed</div><div class="kpi-value">${fmtN(m.unemployed_people)}</div></div>
-      <div class="kpi-card red"><div class="kpi-label">No Food Access</div><div class="kpi-value">${fmtN(m.households_no_food_access)}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">NPO Coverage</div><div class="kpi-value">${m.active_npo_count || 0}</div><div class="kpi-sub">Need score: ${sc.toFixed(1)}</div></div>
-    </div>
-
-    ${isAdmin ? `<div class="dash-card" style="margin-bottom:16px;">
-      <h3>Edit statistics</h3>
-      <form onsubmit="saveMuniInline(event)">
-        <div class="row2">
-          <input type="hidden" name="name" value="${esc(m.municipality)}">
-          <div><label>Population</label><input name="total_population" type="number" value="${m.total_population||0}"></div>
-          <div><label>Low-income households</label><input name="low_income_households" type="number" value="${m.low_income_households||0}"></div>
-          <div><label>Unemployed</label><input name="unemployed_people" type="number" value="${m.unemployed_people||0}"></div>
-          <div><label>No food access</label><input name="households_no_food_access" type="number" value="${m.households_no_food_access||0}"></div>
-        </div>
-        <button class="btn btn-primary" style="margin-top:12px;">Save stats</button>
-      </form>
-    </div>` : ""}
 
     <div class="dash-card" style="margin-bottom:16px;">
-      <h3>Existing structures here (${structures.length})</h3>
-      <div class="data-table-wrap"><table><thead><tr><th>Organisation</th><th>Type</th><th>Wards</th><th>Status</th></tr></thead>
-        <tbody>${structures.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.type)}</td><td>${esc(s.wards||"—")}</td><td>${esc(s.status)}</td></tr>`).join("") || `<tr><td colspan="4">No structures in this municipality</td></tr>`}</tbody></table></div>
+      <h2>${esc(m.name)}</h2>
+      <p style="font-size:.92rem;color:var(--muted);">${esc(m.type)} · ${esc(m.province)} ${m.district ? "· " + esc(m.district) : ""} · MDB ${esc(m.mdb_code)} ${m.area_km2 ? "· " + fmtN(m.area_km2) + " km²" : ""}</p>
+      ${m.cities_towns ? `<p style="font-size:.88rem;margin-top:8px;"><b>Towns:</b> ${esc(m.cities_towns)}</p>` : ""}
+      ${m.main_sectors ? `<p style="font-size:.88rem;margin-top:4px;"><b>Sectors:</b> ${esc(m.main_sectors)}</p>` : ""}
     </div>
 
-    <div class="dash-card">
-      <h3>Wards (${wards.length})</h3>
-      <div class="data-table-wrap"><table><thead><tr><th>Ward</th><th>Ward name</th><th>Suburbs</th><th>Population</th><th>Low-income HH</th><th>Unemp. rate</th></tr></thead>
-        <tbody>${wards.map(w => `<tr><td>${w.ward_number}</td><td>${esc(w.ward_name||"—")}</td><td>${esc(w.suburb_names||"—")}</td><td>${fmtN(w.total_population)}</td><td>${fmtN(w.low_income_households)}</td><td>${w.unemployment_rate || 0}%</td></tr>`).join("") || `<tr><td colspan="6">No wards uploaded yet — upload CSV with wards</td></tr>`}</tbody></table></div>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Population</div><div class="kpi-value">${fmtN(m.population)}</div><div class="kpi-sub">${m.demo_year ? "Census " + m.demo_year : "Not captured"}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Households</div><div class="kpi-value">${fmtN(m.households)}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Unemployment</div><div class="kpi-value">${fmtPct(m.unemployment)}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Youth unemployment</div><div class="kpi-value">${fmtPct(m.youth_unemployment)}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Female-headed HH</div><div class="kpi-value">${fmtPct(m.female_headed_households)}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Need Score</div><div class="kpi-value">${m.need_score != null ? Number(m.need_score).toFixed(3) : "—"}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Active NPOs</div><div class="kpi-value">${m.active_npo_count || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Coverage</div><div class="kpi-value" style="font-size:1rem;">${esc(m.coverage_flag || "—")}</div></div>
+    </div>
+
+    <div class="dash-grid">
+      <div class="dash-card span-6">
+        <h3>Demographic Snapshot (${m.demo_year || "—"})</h3>
+        <table><tbody>
+          <tr><td><b>Age structure</b></td><td>Under 15: ${fmtPct(m.under_15)} · 15–64: ${fmtPct(m.age_15_64)} · Over 65: ${fmtPct(m.over_65)}</td></tr>
+          <tr><td><b>Dependency ratio</b></td><td>${m.dependency_ratio ?? "—"}</td></tr>
+          <tr><td><b>Education</b></td><td>No schooling: ${fmtPct(m.no_schooling)} · Matric: ${fmtPct(m.matric)} · Higher: ${fmtPct(m.higher_education)}</td></tr>
+          <tr><td><b>Avg household size</b></td><td>${m.avg_household_size ?? "—"}</td></tr>
+          <tr><td><b>Formal dwellings</b></td><td>${fmtPct(m.formal_dwellings)}</td></tr>
+          <tr><td><b>Housing owned</b></td><td>${fmtPct(m.housing_owned)}</td></tr>
+          <tr><td><b>Flush toilet</b></td><td>${fmtPct(m.flush_toilet)}</td></tr>
+          <tr><td><b>Weekly refuse removal</b></td><td>${fmtPct(m.weekly_refuse_removal)}</td></tr>
+          <tr><td><b>Piped water inside</b></td><td>${fmtPct(m.piped_water_inside)}</td></tr>
+          <tr><td><b>Electricity for lighting</b></td><td>${fmtPct(m.electricity_for_lighting)}</td></tr>
+        </tbody></table>
+      </div>
+
+      <div class="dash-card span-6">
+        <h3>Financial Snapshot (${m.financial_year || "—"})</h3>
+        <table><tbody>
+          <tr><td><b>Audit outcome</b></td><td>${esc(m.audit_outcome || "—")}</td></tr>
+          <tr><td><b>Total revenue</b></td><td>${m.total_revenue ? fmtR(m.total_revenue * 1000) : "—"}</td></tr>
+          <tr><td><b>Total expenditure</b></td><td>${m.total_expenditure ? fmtR(m.total_expenditure * 1000) : "—"}</td></tr>
+          <tr><td><b>Surplus / (deficit)</b></td><td>${m.surplus_deficit != null ? fmtR(m.surplus_deficit * 1000) : "—"}</td></tr>
+          <tr><td><b>Cash at year end</b></td><td>${m.cash_at_year_end != null ? fmtR(m.cash_at_year_end * 1000) : "—"}</td></tr>
+          <tr><td><b>Capital expenditure</b></td><td>${m.capital_expenditure != null ? fmtR(m.capital_expenditure * 1000) : "—"}</td></tr>
+          <tr><td><b>Unauthorised</b></td><td>${m.unauthorised_expenditure != null ? fmtR(m.unauthorised_expenditure * 1000) : "—"}</td></tr>
+          <tr><td><b>Irregular</b></td><td>${m.irregular_expenditure != null ? fmtR(m.irregular_expenditure * 1000) : "—"}</td></tr>
+          <tr><td><b>Fruitless & wasteful</b></td><td>${m.fruitless_wasteful_expenditure != null ? fmtR(m.fruitless_wasteful_expenditure * 1000) : "—"}</td></tr>
+        </tbody></table>
+      </div>
+
+      <div class="dash-card span-6">
+        <h3>Management</h3>
+        <table><tbody>
+          <tr><td><b>Executive mayor</b></td><td>${esc(m.executive_mayor || "—")} ${m.mayor_party ? `(${esc(m.mayor_party)})` : ""}</td></tr>
+          <tr><td><b>Deputy mayor</b></td><td>${esc(m.deputy_mayor || "—")}</td></tr>
+          <tr><td><b>Speaker</b></td><td>${esc(m.speaker || "—")}</td></tr>
+          <tr><td><b>Municipal manager</b></td><td>${esc(m.municipal_manager || "—")}<br><small>${esc(m.manager_source || "")}</small></td></tr>
+          <tr><td><b>Notes</b></td><td>${esc(m.status_notes || "—")}</td></tr>
+        </tbody></table>
+      </div>
+
+      <div class="dash-card span-6">
+        <h3>Contacts</h3>
+        <table><tbody>
+          <tr><td><b>Phone</b></td><td>${esc(m.telephone || "—")}</td></tr>
+          <tr><td><b>Website</b></td><td>${esc(m.website || "—")}</td></tr>
+          <tr><td><b>Physical address</b></td><td>${esc(m.physical_address || "—")}</td></tr>
+          <tr><td><b>Postal address</b></td><td>${esc(m.postal_address || "—")}</td></tr>
+          <tr><td><b>Service delivery</b></td><td>${esc(m.service_phone || "—")}<br>${esc(m.service_email || "—")}</td></tr>
+          <tr><td><b>Accounts</b></td><td>${esc(m.accounts_phone || "—")}<br>${esc(m.accounts_email || "—")}</td></tr>
+        </tbody></table>
+      </div>
+
+      <div class="dash-card span-12">
+        <h3>Existing Structures in this Municipality (${structures.length})</h3>
+        <div class="data-table-wrap">
+          <table><thead><tr><th>Organisation</th><th>Type</th><th>Wards</th><th>Status</th></tr></thead>
+            <tbody>${structures.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.type)}</td><td>${esc(s.wards||"—")}</td><td><span class="pill pill-${s.status === "approved" ? "approved" : s.status === "declined" ? "declined" : "pending"}">${esc(s.status)}</span></td></tr>`).join("") || `<tr><td colspan="4">No structures in this municipality yet</td></tr>`}</tbody></table>
+        </div>
+      </div>
+
+      ${demoHist.length > 1 ? `<div class="dash-card span-12">
+        <h3>Demographic Trend (${demoHist.map(d => d.year).join(", ")})</h3>
+        <div class="data-table-wrap"><table>
+          <thead><tr><th>Year</th><th>Population</th><th>Unemployment</th><th>Youth unemployment</th><th>Female-headed</th><th>Piped water</th><th>Electricity</th></tr></thead>
+          <tbody>${demoHist.map(d => `<tr>
+            <td><b>${d.year}</b></td>
+            <td>${fmtN(d.population)}</td>
+            <td>${fmtPct(d.unemployment)}</td>
+            <td>${fmtPct(d.youth_unemployment)}</td>
+            <td>${fmtPct(d.female_headed_households)}</td>
+            <td>${fmtPct(d.piped_water_inside)}</td>
+            <td>${fmtPct(d.electricity_for_lighting)}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>
+      </div>` : ""}
+
+      ${finHist.length > 1 ? `<div class="dash-card span-12">
+        <h3>Financial Trend</h3>
+        <div class="data-table-wrap"><table>
+          <thead><tr><th>Year</th><th>Audit</th><th>Revenue</th><th>Expenditure</th><th>Surplus</th><th>Cash</th></tr></thead>
+          <tbody>${finHist.map(f => `<tr>
+            <td><b>${f.financial_year}</b></td>
+            <td>${esc(f.audit_outcome || "—")}</td>
+            <td>${f.total_revenue ? fmtR(f.total_revenue * 1000) : "—"}</td>
+            <td>${f.total_expenditure ? fmtR(f.total_expenditure * 1000) : "—"}</td>
+            <td>${f.surplus_deficit != null ? fmtR(f.surplus_deficit * 1000) : "—"}</td>
+            <td>${f.cash_at_year_end != null ? fmtR(f.cash_at_year_end * 1000) : "—"}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>
+      </div>` : ""}
     </div>`;
 }
 
-async function saveMuniInline(e) {
-  e.preventDefault();
-  const f = values(e.target);
-  try {
-    ok(await db.rpc("upsert_municipality_stats", { rows: [f] }));
-    alert("Saved.");
-    renderWorkspace();
-  } catch (err) { alert("Save failed: " + err.message); }
-}
-window.saveMuniInline = saveMuniInline;
-
-async function uploadMuniCsv(file) {
-  if (!file) return;
-  const text = await file.text();
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return alert("CSV must include a header row and at least one data row.");
-  const headers = lines[0].split(",").map(h => h.trim());
-  const rows = lines.slice(1).map(line => {
-    const cells = line.split(",").map(c => c.trim().replace(/^"|"$/g, ""));
-    const obj = {};
-    headers.forEach((h, i) => obj[h] = cells[i]);
-    return obj;
-  });
-  try {
-    const count = ok(await db.rpc("upsert_municipality_stats", { rows }));
-    alert(`Uploaded/updated ${count} municipalities.`);
-    renderWorkspace();
-  } catch (err) { alert("Upload failed: " + err.message); }
-}
-window.uploadMuniCsv = uploadMuniCsv;
-
+// ================= AI QUERY ON MUNICIPALITIES =================
 async function runMuniQuery() {
   const preset = $("muniQueryPreset").value;
   const box = $("muniQueryResult");
   if (!preset) { box.innerHTML = "<p>Choose a preset.</p>"; return; }
 
-  const res = await db.from("municipality_coverage").select("*");
+  const res = await db.from("municipality_intel").select("*");
   let rows = res.data || [];
-
-  const score = r => (Number(r.low_income_households) * 0.4 + Number(r.unemployed_people) * 0.3 + Number(r.households_no_food_access) * 0.3) / Math.max(Number(r.active_npo_count || 0), 1);
-
   let title = "";
   let list = [];
-  if (preset === "top10_need") { title = "Top 10 highest-need municipalities"; list = [...rows].sort((a,b) => score(b) - score(a)).slice(0, 10); }
-  else if (preset === "top10_low_income") { title = "Top 10 low-income household areas"; list = [...rows].sort((a,b) => Number(b.low_income_households) - Number(a.low_income_households)).slice(0, 10); }
-  else if (preset === "top10_no_food") { title = "Top 10 no food access"; list = [...rows].sort((a,b) => Number(b.households_no_food_access) - Number(a.households_no_food_access)).slice(0, 10); }
-  else if (preset === "under_served") { title = "Under-served (high need, low NPOs)"; list = [...rows].filter(r => score(r) > 100000).sort((a,b) => score(b) - score(a)).slice(0, 15); }
-  else if (preset === "over_served") { title = "Over-served (low need, many NPOs)"; list = [...rows].filter(r => Number(r.active_npo_count || 0) >= 2).sort((a,b) => score(a) - score(b)).slice(0, 15); }
 
-  box.innerHTML = `<h4 style="margin-bottom:8px;">${esc(title)}</h4>
-    <div class="data-table-wrap"><table><thead><tr><th>Municipality</th><th>Province</th><th>Low-Income HH</th><th>Unemployed</th><th>No Food</th><th>NPOs</th><th>Need Score</th></tr></thead>
-      <tbody>${list.map(r => `<tr><td><b>${esc(r.municipality)}</b></td><td>${esc(r.province)}</td><td>${fmtN(r.low_income_households)}</td><td>${fmtN(r.unemployed_people)}</td><td>${fmtN(r.households_no_food_access)}</td><td>${r.active_npo_count||0}</td><td>${score(r).toFixed(1)}</td></tr>`).join("")}</tbody></table></div>`;
+  const byScore = r => Number(r.need_score || 0);
+  if (preset === "top10_need") { title = "Top 10 highest-need municipalities"; list = [...rows].filter(r => r.need_score != null).sort((a,b) => byScore(b) - byScore(a)).slice(0, 10); }
+  else if (preset === "top10_unemp") { title = "Top 10 unemployment"; list = [...rows].filter(r => r.unemployment != null).sort((a,b) => Number(b.unemployment) - Number(a.unemployment)).slice(0, 10); }
+  else if (preset === "top10_youth") { title = "Top 10 youth unemployment"; list = [...rows].filter(r => r.youth_unemployment != null).sort((a,b) => Number(b.youth_unemployment) - Number(a.youth_unemployment)).slice(0, 10); }
+  else if (preset === "top10_female") { title = "Top 10 female-headed households"; list = [...rows].filter(r => r.female_headed_households != null).sort((a,b) => Number(b.female_headed_households) - Number(a.female_headed_households)).slice(0, 10); }
+  else if (preset === "no_npo") { title = "High need, zero NPO coverage"; list = [...rows].filter(r => Number(r.active_npo_count || 0) === 0 && r.need_score != null).sort((a,b) => byScore(b) - byScore(a)).slice(0, 15); }
+  else if (preset === "well_covered") { title = "Well covered (3+ NPOs)"; list = [...rows].filter(r => Number(r.active_npo_count || 0) >= 3).sort((a,b) => byScore(a) - byScore(b)).slice(0, 15); }
+  else if (preset === "bad_audit") { title = "Irregular / fruitless spend"; list = [...rows].filter(r => Number(r.irregular_expenditure || 0) > 0 || Number(r.fruitless_wasteful_expenditure || 0) > 0).slice(0, 15); }
+  else if (preset === "clean_audit") { title = "Clean audits with surplus"; list = [...rows].filter(r => (r.audit_outcome || "").toLowerCase().includes("clean") && Number(r.surplus_deficit || 0) > 0).slice(0, 15); }
+
+  box.innerHTML = `<h4 style="margin-bottom:8px;">${esc(title)} (${list.length})</h4>
+    <div class="data-table-wrap"><table><thead><tr>
+      <th>Municipality</th><th>Province</th><th>Type</th><th>Population</th><th>Unemployment</th><th>Youth</th><th>NPOs</th><th>Need</th>
+    </tr></thead>
+    <tbody>${list.map(r => `<tr>
+      <td><b>${esc(r.name)}</b></td><td>${esc(r.province)}</td><td>${esc(r.type)}</td>
+      <td>${fmtN(r.population)}</td><td>${fmtPct(r.unemployment)}</td><td>${fmtPct(r.youth_unemployment)}</td>
+      <td>${r.active_npo_count || 0}</td><td><b>${r.need_score != null ? Number(r.need_score).toFixed(3) : "—"}</b></td>
+    </tr>`).join("") || `<tr><td colspan="8">No municipalities matched</td></tr>`}</tbody></table></div>`;
 }
 window.runMuniQuery = runMuniQuery;
-
-// ================= PLACEMENT INTELLIGENCE FOR APPROVALS =================
-async function placementForMuni(muniName) {
-  const r = await db.rpc("placement_suggestion", { selected_municipality: muniName });
-  return r.data || [];
-}
 
 // ================= EXECUTIVE DASHBOARD =================
 async function renderExecutiveDashboard(ws) {
@@ -626,7 +955,9 @@ async function renderExecutiveDashboard(ws) {
     </div>`;
 }
 
-// ================= TRACKER MANAGEMENT =================
+// ================= TRACKER, APPROVALS, ETC. =================
+// (kept from previous version — no changes)
+
 async function renderTrackers(ws) {
   const isDrill = me.platform_admin || me.role === "admin";
   const canEdit = ["admin","operations","logistics","finance_admin","accountant","scheduler"].includes(me.role) || me.platform_admin;
@@ -706,10 +1037,9 @@ async function renderTrackerDetail(ws) {
   ]);
   const t = tRes.data;
   const tasks = tkRes.data || [], deliveries = dlRes.data || [], funding = fnRes.data || [], resources = rsRes.data || [], vols = vRes.data || [];
-  ws.innerHTML = `
-    <div class="dash-card" style="margin-bottom:16px;"><div style="display:flex;justify-content:space-between;align-items:center;">
-      <div><h3 style="margin:0">${esc(t.name)}</h3><small style="color:var(--muted)">${esc(t.description || "")}</small></div>
-      <button class="btn btn-outline btn-sm" onclick="navigate('trackers')">← Back</button></div></div>
+  ws.innerHTML = `<div class="dash-card" style="margin-bottom:16px;"><div style="display:flex;justify-content:space-between;align-items:center;">
+    <div><h3 style="margin:0">${esc(t.name)}</h3><small style="color:var(--muted)">${esc(t.description || "")}</small></div>
+    <button class="btn btn-outline btn-sm" onclick="navigate('trackers')">← Back</button></div></div>
     <div class="dash-card" style="margin-bottom:16px;"><h3>Add Task</h3>
       <form onsubmit="addTrackerTask(event)"><div class="row2">
         <div><label>Title</label><input name="title" required></div>
@@ -768,7 +1098,7 @@ window.addTrackerResource = addTrackerResource;
 async function markTaskDone(id) { ok(await db.from("tracker_tasks").update({ status: "done", completed_at: new Date().toISOString() }).eq("id", id)); renderWorkspace(); }
 window.markTaskDone = markTaskDone;
 
-// ================= APPROVALS (with Placement Intelligence) =================
+// ================= APPROVALS with Placement Intelligence =================
 async function renderApprovals(ws) {
   const list = ok(await db.from("structures").select().order("created_at", { ascending: false }));
   const rows = list.map(x => {
@@ -796,7 +1126,7 @@ async function renderApprovals(ws) {
   }).join("");
 
   ws.innerHTML = `<div class="dash-card"><h3>New Registrations & Municipal Placement</h3>
-    <p style="font-size:.88rem;color:var(--muted);margin-bottom:14px;">Approve directly, reject with reason, or divert the applicant. Use <b>Placement Intelligence</b> to see nearby municipalities with higher need / lower NPO coverage.</p>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:14px;">Approve directly, reject with reason, or divert the applicant. Use <b>Placement Intelligence</b> to see nearby municipalities with higher need score and lower NPO coverage.</p>
     <div class="data-table-wrap"><table>
       <thead><tr><th>Organisation</th><th>Address</th><th>Municipality / Wards</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="6">No registrations yet</td></tr>`}</tbody></table></div></div>`;
@@ -805,21 +1135,21 @@ async function renderApprovals(ws) {
 async function showPlacement(muniName, structureId) {
   const box = $("placement-" + structureId);
   if (!box) return;
-  if (!muniName) { box.innerHTML = `<p style="color:var(--danger);">Applicant has no municipality — manual review needed.</p>`; return; }
+  if (!muniName) { box.innerHTML = `<p style="color:var(--danger);">Applicant has no municipality.</p>`; return; }
   box.innerHTML = "Analysing placement...";
   try {
-    const rows = await placementForMuni(muniName);
-    if (!rows.length) { box.innerHTML = `<p style="color:var(--muted);font-size:.82rem;">No adjacent alternatives in the same province for this municipality.</p>`; return; }
-    const top = rows.slice(0, 3);
+    const { data, error } = await db.rpc("placement_suggestion", { selected_municipality: muniName });
+    if (error) throw error;
+    const rows = data || [];
+    if (!rows.length) { box.innerHTML = `<p style="color:var(--muted);font-size:.82rem;">No adjacent alternatives found.</p>`; return; }
     box.innerHTML = `<div style="background:var(--cream);padding:10px;border-radius:8px;font-size:.82rem;max-width:420px;">
       <b>Alternative placements in ${esc(rows[0].suggested_province)}:</b>
       <ul style="margin:6px 0 0 16px;padding:0;">
-        ${top.map(r => `<li style="margin-bottom:4px;">
+        ${rows.slice(0,3).map(r => `<li style="margin-bottom:4px;">
           <b>${esc(r.suggested_municipality)}</b> — need score ${Number(r.suggested_need_score).toFixed(1)}, active NPOs: ${r.suggested_npo_count} (${esc(r.reason)})
         </li>`).join("")}
-      </ul>
-    </div>`;
-  } catch (err) { box.innerHTML = `<p style="color:var(--danger);">Placement failed: ${esc(err.message)}</p>`; }
+      </ul></div>`;
+  } catch (err) { box.innerHTML = `<p style="color:var(--danger);">${esc(err.message)}</p>`; }
 }
 window.showPlacement = showPlacement;
 
@@ -844,7 +1174,19 @@ async function divertStructure(id) {
 }
 window.approveStructure = approveStructure; window.rejectStructure = rejectStructure; window.divertStructure = divertStructure;
 
-// ================= STAKEHOLDERS, NETWORK, ORG DASH =================
+// ================= STAKEHOLDERS, NETWORK, ORG DASH, RECORD TABS, PAYMENTS, USERS, ETC. =================
+// (kept as-is — see prior full file; unchanged except Municipality features above)
+// Paste the remaining functions from the previous app.js unchanged:
+//   renderStakeholders, renderNetwork, renderOrgDashboard, renderRecordTab,
+//   addRecord, renderPayments, decidePayment, renderUsers, sendInvite,
+//   updateUserRole, deleteInvitation, renderTeam, renderRoster, NEEDS,
+//   renderNeeds, saveNeeds, renderHouseholds, renderScheduler, addSlot,
+//   renderCoverage, renderHistory, and the boot block.
+//
+// (Continues below — the remaining unchanged functions from your existing app.js go here.)
+
+// ===== PASTE FROM HERE: all remaining functions from previous app.js that were not redefined in this file =====
+
 async function renderStakeholders(ws) {
   const [Sp, D, S] = await Promise.all([db.from("sponsors").select().order("date", { ascending: false }), db.from("donations").select().order("date", { ascending: false }), db.from("structures").select()]);
   const sponsors = Sp.data || [], donations = D.data || [], structures = S.data || [];
@@ -898,7 +1240,6 @@ async function renderOrgDashboard(ws) {
     </div></div>`;
 }
 
-// ================= RECORD TABS & PAYMENTS =================
 async function renderRecordTab(ws, tableName, cols, label) {
   const rows = ok(await db.from(tableName).select().order("id", { ascending: false }));
   const typeMap = { amount: "number", qty: "number", parcels: "number", families: "number", homeless_households: "number", homeless_people: "number", petrol: "number", hire: "number", date: "date", received: "date" };
@@ -936,7 +1277,6 @@ async function renderPayments(ws) {
 async function decidePayment(id, status) { ok(await db.from("payments").update({ status, approved_by: user.id }).eq("id", id)); renderWorkspace(); }
 window.decidePayment = decidePayment;
 
-// ================= USERS & INVITATIONS =================
 async function renderUsers(ws) {
   const isPlatform = !!me.platform_admin;
   const [pRes, iRes] = await Promise.all([db.rpc("list_visible_profiles"), db.rpc("list_invitations")]);
@@ -991,7 +1331,6 @@ async function deleteInvitation(id) {
 }
 window.deleteInvitation = deleteInvitation;
 
-// ================= OTHER VIEWS =================
 async function renderTeam(ws) {
   const v = ok(await db.from("volunteers").select("*, slots(*)").eq("structure_id", me.structure_id));
   ws.innerHTML = `<div class="dash-card"><h3>Our Volunteers</h3><div class="data-table-wrap"><table>
