@@ -1,34 +1,79 @@
-const nodemailer = require("nodemailer");
-const { createClient } = require("@supabase/supabase-js");
-const { PDFDocument, StandardFonts } = require("pdf-lib");
-const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-module.exports = async (req, res) => {
-  if (req.method !== "POST") return res.status(405).end();
-  try {
-    const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const { data: { user } } = await db.auth.getUser((req.headers.authorization || "").slice(7));
-    if (!user) return res.status(401).end();
-    const id = req.body.id;
-    const { data: me } = await db.from("profiles").select().eq("id", user.id).single();
-    if (id !== user.id && !(me.approved && ["admin","scheduler"].includes(me.role))) return res.status(403).end();
-    const { data: v } = await db.from("volunteers").select("*, slots(*)").eq("id", id).single();
-    if (id !== user.id && v.structure_id !== me.structure_id) return res.status(403).end();
-    const lines = ["LIVING SOULS NPO: VOLUNTEER ATTESTATION", "", `Name: ${v.name}`, `Address: ${v.address}`, `Email: ${v.email}`, `ID/passport: ${v.id_number}`,
-      `Position: ${v.position}`, `Municipality: ${v.municipality}`, "", "I offer my time freely. I will receive no pay, salary or wage,",
-      "this is not employment, and I may withdraw at any time.", `Agreed electronically: ${new Date(v.agreed_at).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg" })}`, "", "SCHEDULE",
-      ...v.slots.sort((a, b) => a.day - b.day || a.hour - b.hour).map(s => `${DAYS[s.day]} ${s.hour}H00-${s.hour + 1}H00: ${s.task}, ${s.place}`)];
-    const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
-    let page, y = 0;
-    for (const line of lines) {
-      if (y < 50) { page = pdf.addPage([595, 842]); y = 790; }
-      page.drawText(line.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?").slice(0, 95), { x: 50, y, size: 11, font }); y -= 18;
-    }
-    const file = Buffer.from(await pdf.save());
-    const saved = await db.storage.from("agreements").upload(`${id}.pdf`, file, { contentType: "application/pdf", upsert: true });
-    if (saved.error) throw saved.error;
-    await nodemailer.createTransport({ service: "gmail", auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } })
-      .sendMail({ from: process.env.GMAIL_USER, to: v.email, cc: "livingsouls@gmail.com", subject: "Your Living Souls volunteer schedule",
-        text: `Dear ${v.name},\n\nYour agreement and schedule are attached.`, attachments: [{ filename: "living-souls-volunteer.pdf", content: file }] });
-    res.json({ ok: true });
-  } catch (e) { console.error(e); res.status(500).end(); }
-};
+import { createClient } from "@supabase/supabase-js";
+import { Resend } from "resend";
+
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const hh = h => String(h).padStart(2, "0") + "H00";
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+
+  const { id, all, structure_id } = req.body || {};
+
+  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const resend = new Resend(process.env.RESEND_API_KEY);
+  const from = process.env.RESEND_FROM_EMAIL || "livingsouls@techfuseconsult.online";
+  const site = process.env.SITE_URL || "https://livingsouls.vercel.app";
+
+  let volunteers = [];
+
+  if (all && structure_id) {
+    const { data } = await supabase
+      .from("volunteers")
+      .select("id, name, email, position, municipality, slots(*)")
+      .eq("structure_id", structure_id)
+      .eq("status", "active");
+    volunteers = data || [];
+  } else if (id) {
+    const { data, error } = await supabase
+      .from("volunteers")
+      .select("id, name, email, position, municipality, slots(*)")
+      .eq("id", id)
+      .single();
+    if (error) return res.status(404).json({ error: error.message });
+    volunteers = [data];
+  } else {
+    return res.status(400).json({ error: "Provide id or all+structure_id" });
+  }
+
+  let sent = 0;
+
+  for (const v of volunteers) {
+    if (!v.email) continue;
+
+    const rows = (v.slots || []).map(s => `
+      <tr>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${DAYS[s.day] || s.day}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${hh(s.hour)}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${s.task || "General"}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eee">${s.place || "To be assigned"}</td>
+      </tr>`).join("");
+
+    const html = `
+      <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;background:#FAF6F0;padding:24px;border-radius:12px;">
+        <h2 style="font-family:Nunito,Arial;color:#2B5B44;margin:0 0 8px">Living Souls · Your Schedule</h2>
+        <p style="color:#4a4f4c;margin:0 0 16px;">Hi ${v.name || "there"},</p>
+        <p style="color:#4a4f4c;margin:0 0 16px;">Position: <b>${v.position || "Volunteer"}</b> · Municipality: <b>${v.municipality || "—"}</b></p>
+        ${rows ? `<table style="width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden">
+          <thead><tr style="background:#2B5B44;color:#fff">
+            <th style="padding:8px 10px;text-align:left">Day</th>
+            <th style="padding:8px 10px;text-align:left">Hour</th>
+            <th style="padding:8px 10px;text-align:left">Task</th>
+            <th style="padding:8px 10px;text-align:left">Place</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>` : `<p>No shifts assigned yet.</p>`}
+        <p style="margin-top:16px"><a href="${site}/#account-section" style="display:inline-block;background:#D95D39;color:#fff;padding:10px 18px;border-radius:30px;text-decoration:none;font-weight:600">Open portal</a></p>
+        <p style="color:#6b7270;font-size:12px;margin-top:16px">Living Souls NPO · livingsouls@gmail.com</p>
+      </div>`;
+
+    const r = await resend.emails.send({
+      from: `Living Souls <${from}>`,
+      to: v.email,
+      subject: `Your Living Souls schedule${v.slots?.length ? " · " + v.slots.length + " shifts" : ""}`,
+      html
+    });
+    if (!r.error) sent++;
+  }
+
+  return res.status(200).json({ ok: true, sent });
+}

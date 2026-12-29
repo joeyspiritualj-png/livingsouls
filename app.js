@@ -1,5 +1,5 @@
 // ============================================================
-// LIVING SOULS — app.js (Full: Auth, Admin Profile, Trackers, Dashboards)
+// LIVING SOULS — app.js (Auth, Admin Profile, Trackers, Unified Scheduler)
 // ============================================================
 
 const URL_ = "https://tjqdolsicbchmjkhqscu.supabase.co";
@@ -275,7 +275,7 @@ async function buildSidebar() {
       title: "Own Organisation",
       items: [
         { id: "org-dashboard", label: "My NPO Dashboard" },
-        { id: "roster", label: "My Roster" },
+        { id: "roster", label: "Roster & Scheduling" },
         { id: "funds", label: "Funds & Donations" },
         { id: "sponsors", label: "Sponsors" },
         { id: "resources", label: "Resources & Stock" },
@@ -283,9 +283,7 @@ async function buildSidebar() {
         { id: "distributions", label: "Distributions" },
         { id: "vehicles", label: "Vehicles & Trips" },
         { id: "needs", label: "Needs Analysis" },
-        { id: "households", label: "Households" },
-        { id: "scheduler", label: "Scheduler" },
-        { id: "team", label: "Our Volunteers" }
+        { id: "households", label: "Households" }
       ]
     });
   } else {
@@ -293,7 +291,7 @@ async function buildSidebar() {
       title: "My Workspace",
       items: [
         { id: "org-dashboard", label: "My Dashboard" },
-        { id: "roster", label: "My Roster" },
+        { id: "roster", label: "Roster & Scheduling" },
         { id: "needs", label: "Needs Analysis" }
       ]
     });
@@ -340,7 +338,7 @@ async function renderWorkspace() {
     stakeholders: "Stakeholders & Sponsors",
     network: "NPO & NGO Network",
     "org-dashboard": "My NPO Dashboard",
-    roster: "My Roster",
+    roster: "Roster & Scheduling",
     needs: "Needs Analysis",
     funds: "Funds & Donations",
     sponsors: "Sponsors",
@@ -349,8 +347,6 @@ async function renderWorkspace() {
     distributions: "Distributions",
     vehicles: "Vehicles & Trips",
     households: "Households",
-    scheduler: "Scheduler",
-    team: "Our Volunteers",
     users: "Users & Invitations",
     coverage: "Municipal Coverage",
     history: "Audit Log"
@@ -368,7 +364,7 @@ async function renderWorkspace() {
     else if (activeNav === "stakeholders") await renderStakeholders(ws);
     else if (activeNav === "network") await renderNetwork(ws);
     else if (activeNav === "org-dashboard") await renderOrgDashboard(ws);
-    else if (activeNav === "roster") await renderRoster(ws);
+    else if (activeNav === "roster") await renderRosterPage(ws);
     else if (activeNav === "needs") await renderNeeds(ws);
     else if (activeNav === "funds") await renderRecordTab(ws, "donations", ["donor","amount","date"], "Donor");
     else if (activeNav === "sponsors") await renderRecordTab(ws, "sponsors", ["name","type","amount","date"], "Sponsor");
@@ -377,8 +373,6 @@ async function renderWorkspace() {
     else if (activeNav === "distributions") await renderRecordTab(ws, "distributions", ["municipality","site","parcels","families","homeless_households","homeless_people","date"], "Distribution");
     else if (activeNav === "vehicles") await renderRecordTab(ws, "trips", ["vehicle","type","driver","petrol","hire","date"], "Trip");
     else if (activeNav === "households") await renderHouseholds(ws);
-    else if (activeNav === "scheduler") await renderScheduler(ws);
-    else if (activeNav === "team") await renderTeam(ws);
     else if (activeNav === "users") await renderUsers(ws);
     else if (activeNav === "coverage") await renderCoverage(ws);
     else if (activeNav === "history") await renderHistory(ws);
@@ -798,6 +792,394 @@ async function markTaskDone(id) {
 }
 window.markTaskDone = markTaskDone;
 
+// ================= ROSTER & SCHEDULING (UNIFIED) =================
+async function renderRosterPage(ws) {
+  const isDrill = me.platform_admin || me.role === "admin";
+  const canEdit = ["admin","scheduler","operations","logistics"].includes(me.role) || me.platform_admin;
+  const tab = window._rosterTab || "calendar";
+
+  // Filters state
+  const fMuni = window._rosterMuni || "";
+  const fPos = window._rosterPos || "";
+  const fPlace = window._rosterPlace || "";
+  const weekOffset = window._rosterWeek || 0;
+
+  // Build volunteers query
+  let volQ = db.from("volunteers").select("*, slots(*)").order("name");
+  if (me.structure_id && !isDrill) volQ = volQ.eq("structure_id", me.structure_id);
+  if (fMuni) volQ = volQ.eq("municipality", fMuni);
+  if (fPos) volQ = volQ.eq("position", fPos);
+  const volRes = await volQ;
+  const volunteers = volRes.data || [];
+
+  // Structures for admin drill-down
+  let structures = [];
+  if (isDrill) {
+    const sRes = await db.from("structures").select("id,name,municipality").order("name");
+    structures = sRes.data || [];
+  }
+
+  // All centres for place dropdown
+  const cRes = await db.from("centres").select("name,municipality").order("name");
+  const centres = cRes.data || [];
+  const uniquePlaces = [...new Set([...centres.map(c => c.name), ...volunteers.flatMap(v => (v.slots || []).map(s => s.place))].filter(Boolean))];
+
+  // Aggregate slot stats
+  const allSlots = volunteers.flatMap(v => (v.slots || []).map(s => ({ ...s, volunteer_name: v.name, volunteer_position: v.position, volunteer_muni: v.municipality })));
+  const filteredSlots = fPlace ? allSlots.filter(s => s.place === fPlace) : allSlots;
+  const totalHours = filteredSlots.reduce((n, s) => n + Number(s.hours || 1), 0);
+  const checkedIn = filteredSlots.filter(s => s.checked_in_at).length;
+
+  ws.innerHTML = `
+    <div class="tabs-bar">
+      <button class="tab-btn ${tab==="volunteers"?"active":""}" onclick="_setRosterTab('volunteers')">Volunteers (${volunteers.length})</button>
+      <button class="tab-btn ${tab==="calendar"?"active":""}" onclick="_setRosterTab('calendar')">Weekly Calendar</button>
+      <button class="tab-btn ${tab==="operations"?"active":""}" onclick="_setRosterTab('operations')">Operations</button>
+    </div>
+
+    <div class="filter-bar">
+      <div><label>Municipality</label><select onchange="_setRosterMuni(this.value)"><option value="">All</option>${muni(fMuni)}</select></div>
+      <div><label>Position</label><select onchange="_setRosterPos(this.value)"><option value="">All</option>${opts(POS, fPos)}</select></div>
+      <div><label>Place</label><select onchange="_setRosterPlace(this.value)"><option value="">All</option>${opts(uniquePlaces, fPlace)}</select></div>
+      ${canEdit ? `<button class="btn btn-primary btn-sm" onclick="_openAddVolunteer()">+ Add Volunteer</button>` : ""}
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Active Volunteers</div><div class="kpi-value">${volunteers.filter(v => v.status !== "inactive").length}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Total Shifts (filtered)</div><div class="kpi-value">${filteredSlots.length}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Scheduled Hours</div><div class="kpi-value">${totalHours}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Checked In</div><div class="kpi-value">${checkedIn}</div></div>
+    </div>
+
+    <div id="rosterTabBody"></div>`;
+
+  const body = $("rosterTabBody");
+
+  if (tab === "volunteers") renderVolunteersTab(body, volunteers, canEdit, isDrill);
+  else if (tab === "calendar") renderCalendarTab(body, volunteers, filteredSlots, canEdit, isDrill, weekOffset, uniquePlaces);
+  else if (tab === "operations") renderOperationsTab(body, volunteers, filteredSlots, canEdit);
+}
+
+function renderVolunteersTab(body, volunteers, canEdit, isDrill) {
+  body.innerHTML = `<div class="dash-card">
+    <h3>Volunteer Directory ${!me.structure_id ? `<small>All structures (admin view)</small>` : ""}</h3>
+    <div class="data-table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Position</th><th>Municipality</th><th>Email</th><th>Phone</th><th>Status</th><th>Source</th><th>Shifts</th><th>Actions</th></tr></thead>
+        <tbody>${volunteers.map(v => `<tr>
+          <td><b>${esc(v.name)}</b></td>
+          <td>${esc(v.position || "—")}</td>
+          <td>${esc(v.municipality || "—")}</td>
+          <td>${esc(v.email || "—")}</td>
+          <td>${esc(v.phone || "—")}</td>
+          <td><span class="pill ${v.status === "inactive" ? "pill-declined" : "pill-approved"}">${esc(v.status || "active")}</span></td>
+          <td><small>${esc(v.source || "self_signup")}</small></td>
+          <td>${(v.slots || []).length}</td>
+          <td>
+            ${canEdit ? `<button class="btn btn-outline btn-sm" onclick="_openEditVolunteer('${v.id}')">Edit</button>
+            <button class="btn btn-forest btn-sm" onclick="_sendSchedule('${v.id}')">Email schedule</button>` : "—"}
+          </td>
+        </tr>`).join("") || `<tr><td colspan="9">No volunteers yet</td></tr>`}</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function renderCalendarTab(body, volunteers, slots, canEdit, isDrill, weekOffset, uniquePlaces) {
+  const base = new Date();
+  base.setDate(base.getDate() - (base.getDay() + 6) % 7 + weekOffset * 7);
+  const weekDays = DAYS.map((_, i) => { const d = new Date(base); d.setDate(base.getDate() + i); return d; });
+
+  const cellHtml = (dayIdx, hour) => {
+    const cellSlots = slots.filter(s => s.day === dayIdx && s.hour === hour);
+    const cls = cellSlots.length ? (cellSlots.some(s => s.checked_in_at) ? "sched-cell checked-in" : "sched-cell assigned") : "sched-cell";
+    return `<td class="${cls}" onclick="_openAssignSlot(${dayIdx}, ${hour})">
+      ${cellSlots.map(s => `<span class="sched-chip" onclick="event.stopPropagation(); _openEditSlot(${s.id})">
+        <b>${esc(s.volunteer_name)}</b>
+        <small>${esc(s.task || "General")} · ${esc(s.place || "TBA")}</small>
+      </span>`).join("")}
+    </td>`;
+  };
+
+  body.innerHTML = `
+    <div class="week-nav">
+      <button class="btn btn-outline btn-sm" onclick="_shiftWeek(-1)">← Prev</button>
+      <b>${weekDays[0].toLocaleDateString("en-ZA", { day:"numeric", month:"short" })} – ${weekDays[6].toLocaleDateString("en-ZA", { day:"numeric", month:"short", year:"numeric" })}</b>
+      <button class="btn btn-outline btn-sm" onclick="_shiftWeek(1)">Next →</button>
+      <button class="btn btn-outline btn-sm" onclick="_shiftWeek(0)">This week</button>
+    </div>
+    <div class="dash-card" style="overflow-x:auto">
+      <table class="sched-grid">
+        <tr>
+          <th class="hour-col">Time</th>
+          ${weekDays.map((d, i) => `<th>${DAYS[i]} ${d.getDate()}/${d.getMonth()+1}</th>`).join("")}
+        </tr>
+        ${HOURS.map(h => `<tr>
+          <th class="hour-col">${hh(h)}</th>
+          ${DAYS.map((_, di) => cellHtml(di, h)).join("")}
+        </tr>`).join("")}
+      </table>
+    </div>`;
+}
+
+function renderOperationsTab(body, volunteers, slots, canEdit) {
+  body.innerHTML = `
+    <div class="dash-card" style="margin-bottom:16px;">
+      <h3>Operations Run Sheet <small>Today · ${new Date().toLocaleDateString("en-ZA", { dateStyle:"medium" })}</small></h3>
+      <div class="data-table-wrap">
+        <table>
+          <thead><tr><th>Day</th><th>Hour</th><th>Volunteer</th><th>Task</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${slots.map(s => `<tr>
+            <td>${DAYS[s.day] || s.day}</td>
+            <td>${hh(s.hour)}</td>
+            <td><b>${esc(s.volunteer_name)}</b><br><small>${esc(s.volunteer_position || "")}</small></td>
+            <td>${esc(s.task || "General")}</td>
+            <td>${esc(s.place || "TBA")}</td>
+            <td>${s.checked_in_at ? `<span class="pill pill-approved">Checked in</span>` : `<span class="pill pill-pending">Pending</span>`}</td>
+            <td>
+              ${canEdit ? `<button class="btn btn-outline btn-sm" onclick="_openEditSlot(${s.id})">Edit / Transfer</button>
+              <button class="btn btn-danger btn-sm" onclick="_deleteSlot(${s.id})">Remove</button>` : "—"}
+            </td>
+          </tr>`).join("") || `<tr><td colspan="7">No shifts</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
+    ${canEdit ? `<div class="dash-card">
+      <h3>Bulk Actions</h3>
+      <div class="action-row">
+        <button class="btn btn-forest" onclick="_sendAllSchedules()">Email all volunteers this week's schedule</button>
+      </div>
+    </div>` : ""}`;
+}
+
+window._setRosterTab = function(t) { window._rosterTab = t; renderWorkspace(); };
+window._setRosterMuni = function(m) { window._rosterMuni = m; renderWorkspace(); };
+window._setRosterPos = function(p) { window._rosterPos = p; renderWorkspace(); };
+window._setRosterPlace = function(p) { window._rosterPlace = p; renderWorkspace(); };
+window._shiftWeek = function(delta) {
+  if (delta === 0) window._rosterWeek = 0;
+  else window._rosterWeek = (window._rosterWeek || 0) + delta;
+  renderWorkspace();
+};
+
+// ================= MODALS =================
+function closeModal() { $("modalRoot").innerHTML = ""; }
+window.closeModal = closeModal;
+
+function openModal(html) {
+  $("modalRoot").innerHTML = `<div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal">${html}</div>
+  </div>`;
+}
+
+async function getVolunteersForAssign() {
+  let q = db.from("volunteers").select("id,name,position,municipality").order("name");
+  if (me.structure_id) q = q.eq("structure_id", me.structure_id);
+  const r = await q;
+  return r.data || [];
+}
+
+window._openAssignSlot = async function(day, hour) {
+  if (!["admin","scheduler","operations","logistics"].includes(me.role) && !me.platform_admin) return;
+  const vols = await getVolunteersForAssign();
+  const cRes = await db.from("centres").select("name").order("name");
+  const places = [...new Set(cRes.data?.map(c => c.name) || [])];
+
+  openModal(`
+    <span class="modal-close" onclick="closeModal()">×</span>
+    <h3>Assign Shift · ${DAYS[day]} ${hh(hour)}</h3>
+    <form onsubmit="_submitAssign(event, ${day}, ${hour})">
+      <label>Volunteer</label>
+      <select name="volunteer_id" required>
+        <option value="">Select volunteer</option>
+        ${vols.map(v => `<option value="${v.id}">${esc(v.name)} · ${esc(v.position||"")} · ${esc(v.municipality||"")}</option>`).join("")}
+      </select>
+      <label>Task</label>
+      <input name="task" placeholder="General" value="General" required>
+      <label>Place</label>
+      <input name="place" list="placesModal" placeholder="To be assigned" value="">
+      <datalist id="placesModal">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-primary">Assign</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>`);
+};
+
+window._submitAssign = async function(e, day, hour) {
+  e.preventDefault();
+  const f = values(e.target);
+  ok(await db.from("slots").insert({
+    volunteer_id: f.volunteer_id,
+    day, hour: Number(hour),
+    task: f.task || "General",
+    place: f.place || "To be assigned",
+    structure_id: me.structure_id
+  }));
+  closeModal();
+  renderWorkspace();
+};
+
+window._openEditSlot = async function(slotId) {
+  const sRes = await db.from("slots").select("*").eq("id", slotId).single();
+  const s = sRes.data;
+  if (!s) return;
+  const vols = await getVolunteersForAssign();
+
+  openModal(`
+    <span class="modal-close" onclick="closeModal()">×</span>
+    <h3>Edit / Transfer Shift</h3>
+    <form onsubmit="_submitEditSlot(event, ${slotId})">
+      <label>Volunteer</label>
+      <select name="volunteer_id">
+        ${vols.map(v => `<option value="${v.id}" ${v.id === s.volunteer_id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
+      </select>
+      <div class="row2">
+        <div><label>Day</label><select name="day">${DAYS.map((d,i) => `<option value="${i}" ${s.day === i ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+        <div><label>Hour</label><select name="hour">${HOURS.map(h => `<option value="${h}" ${s.hour === h ? "selected" : ""}>${hh(h)}</option>`).join("")}</select></div>
+      </div>
+      <label>Task</label>
+      <input name="task" value="${esc(s.task || "General")}" required>
+      <label>Place</label>
+      <input name="place" value="${esc(s.place || "")}">
+      <label>Notes</label>
+      <input name="notes" value="${esc(s.notes || "")}">
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-primary">Save changes</button>
+        <button type="button" class="btn btn-danger" onclick="_deleteSlot(${slotId})">Delete</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>`);
+};
+
+window._submitEditSlot = async function(e, slotId) {
+  e.preventDefault();
+  const f = values(e.target);
+  ok(await db.rpc("admin_update_slot", {
+    p_slot_id: slotId,
+    p_volunteer_id: f.volunteer_id || null,
+    p_day: Number(f.day),
+    p_hour: Number(f.hour),
+    p_task: f.task || null,
+    p_place: f.place || null,
+    p_notes: f.notes || null
+  }));
+  closeModal();
+  renderWorkspace();
+};
+
+window._deleteSlot = async function(slotId) {
+  if (!confirm("Delete this shift?")) return;
+  ok(await db.from("slots").delete().eq("id", slotId));
+  closeModal();
+  renderWorkspace();
+};
+
+window._openAddVolunteer = function() {
+  openModal(`
+    <span class="modal-close" onclick="closeModal()">×</span>
+    <h3>Add Volunteer</h3>
+    <form onsubmit="_submitAddVolunteer(event)">
+      <div class="row2">
+        <div><label>Full name</label><input name="name" required></div>
+        <div><label>Email</label><input name="email" type="email" required></div>
+        <div><label>Phone</label><input name="phone"></div>
+        <div><label>SA ID / Passport</label><input name="id_number" pattern="[A-Za-z0-9]{6,13}"></div>
+        <div><label>Position</label><select name="position">${opts(POS)}</select></div>
+        <div><label>Municipality</label><select name="municipality">${muni(me.structure_id ? "" : "City of Tshwane")}</select></div>
+      </div>
+      <label>Address</label><input name="address">
+      <label>Availability (select slots)</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+        ${DAYS.map((d, i) => HOURS.map(h => `<label style="display:inline-flex;align-items:center;gap:3px;margin:0;background:var(--cream);padding:4px 7px;border-radius:6px;font-size:.75rem;font-weight:400;"><input type="checkbox" class="newslot" value="${i}-${h}" style="width:auto"> ${d} ${hh(h)}</label>`).join("")).join("")}
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-primary">Create volunteer</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>`);
+};
+
+window._submitAddVolunteer = async function(e) {
+  e.preventDefault();
+  const f = values(e.target);
+  const picked = [...document.querySelectorAll(".newslot:checked")].map(x => {
+    const [day, hour] = x.value.split("-");
+    return { day: Number(day), hour: Number(hour), task: "General", place: "To be assigned" };
+  });
+
+  try {
+    ok(await db.rpc("admin_create_volunteer", {
+      p_name: f.name, p_email: f.email, p_phone: f.phone || null,
+      p_id_number: f.id_number || null, p_position: f.position || "Packing",
+      p_municipality: f.municipality || null, p_address: f.address || null,
+      p_slots: picked
+    }));
+    closeModal();
+    renderWorkspace();
+  } catch (err) { alert("Create volunteer failed: " + err.message); }
+};
+
+window._openEditVolunteer = async function(id) {
+  const r = await db.from("volunteers").select("*").eq("id", id).single();
+  const v = r.data;
+  if (!v) return;
+  openModal(`
+    <span class="modal-close" onclick="closeModal()">×</span>
+    <h3>Edit Volunteer</h3>
+    <form onsubmit="_submitEditVolunteer(event, '${id}')">
+      <div class="row2">
+        <div><label>Name</label><input name="name" value="${esc(v.name || "")}" required></div>
+        <div><label>Phone</label><input name="phone" value="${esc(v.phone || "")}"></div>
+        <div><label>Position</label><select name="position">${opts(POS, v.position)}</select></div>
+        <div><label>Status</label><select name="status">${opts(["active","inactive"], v.status || "active")}</select></div>
+        <div><label>Municipality</label><select name="municipality">${muni(v.municipality)}</select></div>
+        <div><label>Email</label><input name="email" value="${esc(v.email || "")}"></div>
+      </div>
+      <label>Address</label><input name="address" value="${esc(v.address || "")}">
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-primary">Save</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>`);
+};
+
+window._submitEditVolunteer = async function(e, id) {
+  e.preventDefault();
+  const f = values(e.target);
+  ok(await db.from("volunteers").update({
+    name: f.name, phone: f.phone || null, position: f.position,
+    status: f.status, municipality: f.municipality, email: f.email || null, address: f.address || null
+  }).eq("id", id));
+  closeModal();
+  renderWorkspace();
+};
+
+window._sendSchedule = async function(id) {
+  try {
+    const r = await fetch("/api/roster", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    const out = await r.json().catch(() => ({}));
+    if (r.ok) alert("Schedule emailed.");
+    else alert("Email failed: " + (out.error || r.status));
+  } catch (err) { alert("Email error: " + err.message); }
+};
+
+window._sendAllSchedules = async function() {
+  if (!me.structure_id) return alert("No structure assigned.");
+  try {
+    const r = await fetch("/api/roster", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ all: true, structure_id: me.structure_id })
+    });
+    const out = await r.json().catch(() => ({}));
+    if (r.ok) alert("Schedules emailed to " + (out.sent || 0) + " volunteers.");
+    else alert("Email failed: " + (out.error || r.status));
+  } catch (err) { alert("Email error: " + err.message); }
+};
+
 // ================= APPROVALS =================
 async function renderApprovals(ws) {
   const list = ok(await db.from("structures").select().order("created_at", { ascending: false }));
@@ -1165,41 +1547,6 @@ async function updateUserRole(id, role, approved) {
 window.updateUserRole = updateUserRole;
 
 // ================= OTHER VIEWS =================
-async function renderTeam(ws) {
-  const hasStructure = !!me.structure_id;
-  let query = db.from("volunteers").select("*, slots(*)");
-  if (hasStructure) query = query.eq("structure_id", me.structure_id);
-
-  const vRes = await query;
-  const v = vRes.error ? [] : (vRes.data || []);
-
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Our Volunteers ${!hasStructure ? `<small>All structures (admin view)</small>` : ""}</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Name</th><th>Position</th><th>Municipality</th><th>Email</th><th>Slots</th></tr></thead>
-        <tbody>${v.map(x => `<tr>
-          <td><b>${esc(x.name)}</b></td><td>${esc(x.position || "—")}</td><td>${esc(x.municipality || "—")}</td>
-          <td>${esc(x.email || "—")}</td><td>${(x.slots || []).length}</td>
-        </tr>`).join("") || `<tr><td colspan="5">No volunteers yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
-}
-
-async function renderRoster(ws) {
-  const s = ok(await db.from("slots").select().eq("volunteer_id", user.id));
-  ws.innerHTML = `<div class="dash-card">
-    <h3>My Weekly Roster</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Day</th><th>Hour</th><th>Task</th><th>Place</th></tr></thead>
-        <tbody>${s.map(x => `<tr><td>${DAYS[x.day] || x.day}</td><td>${hh(x.hour)}</td><td>${esc(x.task || "General")}</td><td>${esc(x.place || "To be assigned")}</td></tr>`).join("") || `<tr><td colspan="4">No shifts assigned yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
-}
-
 const NEEDS = ["Households","Families","Individuals","Child-headed households","Elderly-headed households","Age 0 to 5","Primary school","Secondary school","School leavers","Adults","60 and over","Homeless","Living with disability","Unemployed adults","No income or grant","Family parcels","Street packs","Baby food packs","Special diets","Children's clothing","Adult clothing","Shoes","Blankets","School uniforms","School shoes","Stationery packs","School meals","No water","No cooking facilities","No electricity","Need shelter","Hygiene packs","Health or social work referrals"];
 
 async function renderNeeds(ws) {
@@ -1251,28 +1598,6 @@ async function renderHouseholds(ws) {
       <table>
         <thead><tr><th>Address</th><th>Contact</th><th>Child-headed</th><th>Consent</th><th>Follow-up</th></tr></thead>
         <tbody>${list.map(x => `<tr><td>${esc(x.address)}</td><td>${esc(x.adult_name || "—")}<br><small>${esc(x.phone || "")}</small></td><td>${x.child_headed ? "Yes" : "No"}</td><td>${esc(x.consent || "Pending")}</td><td>${esc(x.case_status || "—")}</td></tr>`).join("") || `<tr><td colspan="5">No households yet</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>`;
-}
-
-async function renderScheduler(ws) {
-  const hasStructure = !!me.structure_id;
-  let query = db.from("volunteers").select("*, slots(*)");
-  if (hasStructure) query = query.eq("structure_id", me.structure_id);
-
-  const vRes = await query;
-  const v = vRes.error ? [] : (vRes.data || []);
-
-  ws.innerHTML = `<div class="dash-card">
-    <h3>Scheduler — Volunteers & Shifts ${!hasStructure ? `<small>All structures (admin view)</small>` : ""}</h3>
-    <div class="data-table-wrap">
-      <table>
-        <thead><tr><th>Volunteer</th><th>Position</th><th>Shifts</th></tr></thead>
-        <tbody>${v.map(p => `<tr>
-          <td><b>${esc(p.name)}</b></td><td>${esc(p.position || "—")}</td>
-          <td>${(p.slots || []).map(s => `${DAYS[s.day] || s.day} ${hh(s.hour)} (${esc(s.task || "General")})`).join("<br>") || "—"}</td>
-        </tr>`).join("") || `<tr><td colspan="3">No volunteers</td></tr>`}</tbody>
       </table>
     </div>
   </div>`;
